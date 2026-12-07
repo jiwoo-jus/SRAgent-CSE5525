@@ -813,6 +813,24 @@ Return JSON: {{"label": "supported"|"partially_supported"|"unsupported"|"not_in_
 right if it comes from a part of the paper not shown).""")
 
 
+SOURCE_CHECK_STUDY = Prompt("SOURCE_CHECK_STUDY", 1, """Check each extracted value of one study against the study's own text (not against any other review).
+
+STUDY: {rid}
+
+ITEMS:
+{items}
+
+SOURCE ({kind}, numbered sentences):
+{source}
+
+Return JSON: {{"items": [{{"name": str, "label": "supported"|"partially_supported"|"unsupported"|"not_in_source", "issue": str}}]}}
+One entry per item, in the order given.
+"supported": every number, unit, population, regimen and qualifier in VALUE is stated in SOURCE.
+"partially_supported": the core is in SOURCE but a number, unit, qualifier or population differs or is missing.
+"unsupported": SOURCE contradicts VALUE. "not_in_source": SOURCE does not report it (the value may still be
+right if it comes from a part of the paper not shown). "issue": what differs, empty when supported.""")
+
+
 EXTRACT_MERGE = Prompt("EXTRACT_MERGE", 1, """A long paper was read in parts, and some items got different values from different parts.
 Give the final value of each item for study {rid}, using only the candidate values and their evidence sentences.
 

@@ -28,6 +28,8 @@ topic:
     data_dir: data
     pubmed_retmax: 1000
     maxdate: "2022/05/31"    # the original search: articles published up to May 2022
+  # The original review's tool (Ferreira 2022: SYRCLE); the agent drafts its domains with the protocol.
+  rob_tool_name: "SYRCLE's risk of bias tool for animal studies"
   extraction_fields:
     - {name: study_design, description: "Design (randomised or non-randomised controlled experiment), groups, duration of supplementation."}
     - {name: population, description: "Animals: species and strain, sex, age or weight at start, health status, number per group."}

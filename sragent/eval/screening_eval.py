@@ -90,12 +90,16 @@ def end_to_end(ctx: Ctx) -> dict:
     labelled_inc_ret = [r for r in included_ret if r in labels]
     unlabelled_inc = [r for r in included_ret if r not in labels]   # found by citation chasing etc.: no gold label
     pool_pmids = {d.get("pmid") for d in recs.values() if d.get("pmid")}
+    in_pubmed = [p for p in per if p["pmid"]]   # a gold study with no PMID cannot be found by a PubMed search at all
     ret_rids = [rid for rid in recs if found_by(rid)]
     return {
         "universe": "records found by the agent's own PubMed search or by its citation chasing",
         "search": {"query": s.get("query"), "hits": s.get("hits"), "retrieved": len(retrieved),
                    "gold_includes": len(gold_inc), "gold_found_by_search": sum(p["found_by_search"] for p in per),
                    "search_recall": round(sum(p["found_by_search"] for p in per) / len(gold_inc), 3) if gold_inc else None,
+                   "gold_in_pubmed": len(in_pubmed),
+                   "search_recall_pubmed_indexed": round(sum(p["found_by_search"] for p in in_pubmed) / len(in_pubmed), 3)
+                   if in_pubmed else None,
                    "retrieved_outside_benchmark_pool": len(retrieved - pool_pmids),
                    "gold_found_by_citation_chasing_only": sum(p["found_by"] == "citation chasing" for p in per),
                    "records_added_by_citation_chasing": len((state.snowball(st) or {}).get("added", []))},

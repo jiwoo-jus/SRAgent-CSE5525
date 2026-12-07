@@ -160,6 +160,10 @@ def mock_fn(messages, mode):
         return json.dumps({"fields": {n: {"value": f"{n} merged value", "evidence": ["s1"]} for n in names}})
     if name == "SOURCE_CHECK":
         return json.dumps({"label": "supported", "rationale": "mock"})
+    if name == "SOURCE_CHECK_STUDY":
+        names = re.findall(r"- name: (\w+)", u.split("SOURCE (", 1)[0])
+        return json.dumps({"items": [{"name": n, "label": "supported" if i else "partially_supported", "issue": "" if i else "mock"}
+                                     for i, n in enumerate(names)]})
     if name == "SCREEN_VERIFY":
         rec = u.split("RECORD (", 1)[1].split("THE SCREENER'S ASSESSMENTS", 1)[0]
         if "Valoctocogene" in rec and "DECISION: exclude" in u:       # a title/abstract exclusion the verifier disputes

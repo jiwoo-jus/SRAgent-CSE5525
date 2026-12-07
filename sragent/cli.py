@@ -355,8 +355,8 @@ def main(argv=None):
 
     p = sub.add_parser("eval", help="one self-contained evaluation run (eval/runs/<run_id>/)"); common(p)
     p.add_argument("--suite", default="all",
-                   choices=["all", "e2e", "screening", "stagewise", "grounding", "synthesis", "claim1", "claim2",
-                            "claim2_rescore", "judge"])
+                   help="all, or one or more (comma-separated) of: e2e, screening, review, stagewise, grounding, "
+                        "synthesis, claim1, claim2, judge, claim2_rescore")
     p.add_argument("--n-cases", type=int, default=None, help="cases per Claim-2 category (cost control)")
     p.add_argument("--allow-cache", action="store_true", help="reuse identical earlier model calls (default: fresh calls)")
     p.add_argument("--from-run", default=None, help="reuse that run's stage-wise review, or the run to re-score (claim2_rescore)")

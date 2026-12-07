@@ -176,6 +176,11 @@ def test_eval_suites_offline(tmp_path):
     assert M["stagewise_input"]["supplied"] and M["stagewise_input"]["agent_saw_labels"] is False
     X = disk["results"]
     assert X["end_to_end"]["universe"].startswith("records found") and "input_supplied" in X["stagewise_screening"]
+    rv = X["review_outputs"]                                                # the review itself, judged as it stands
+    assert rv["extraction"]["values_judged"] > 0 and rv["extraction"]["counts"].get("partially_supported")
+    assert rv["synthesis"]["n_statements"] > 0 and "risk_of_bias" in rv
+    se = X["end_to_end"]["search"]
+    assert se["gold_in_pubmed"] <= se["gold_includes"] and "search_recall_pubmed_indexed" in se
     sw = json.loads((out / "stagewise" / "store.json").read_text())
     assert all("label_included" not in n["data"] for k, n in sw["nodes"].items() if k.startswith("rec:"))
     c1 = X["claim1"]
@@ -210,6 +215,12 @@ def test_eval_suites_offline(tmp_path):
     R4 = run_all.run(ctx, resume=rid_)
     assert sorted(c["id"] for c in R4["results"]["claim2"]["cases"]) == sorted(c["id"] for c in c2["cases"])
     assert len(R4["results"]["claim2"]["runs"]) == len(disk_runs)
+    # a list of suites in one run; an unknown one is refused before anything runs
+    R5 = run_all.run(ctx, suite="e2e,screening,review")
+    assert set(R5["results"]) == {"end_to_end", "stagewise_screening", "review_outputs"} and "+" in R5["manifest"]["run_id"]
+    import pytest as _pytest
+    with _pytest.raises(ValueError, match="unknown suite"):
+        run_all.run(ctx, suite="e2e,nonsense")
     # re-scoring uses the original experiment's R0, in a new run
     R2 = run_all.run(ctx, suite="claim2_rescore", from_run=R["manifest"]["run_id"])
     assert R2["results"]["claim2"]["rescored_against"].endswith("claim2_R0_store.json")

@@ -25,6 +25,9 @@ topic:
     data_dir: data
     pubmed_retmax: 1000
     maxdate: "2017/11/30"    # the original search: inception to November 2017
+  # The original review's tool (Oud 2018, Methods: "Cochrane Collaboration Risk of Bias Assessment Tool"); the agent
+  # drafts its domains with the protocol.
+  rob_tool_name: "Cochrane Collaboration Risk of Bias tool (Higgins and Green, 2008)"
   extraction_fields:
     - {name: study_design, description: "Design (randomised trial, parallel or other), setting, country, treatment duration and follow-up."}
     - {name: population, description: "Participants: BPD diagnosis and how it was made, share with BPD, age, sex, key comorbidity (e.g. self-harm, substance use)."}

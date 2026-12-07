@@ -28,6 +28,9 @@ topic:
     data_dir: data
     pubmed_retmax: 1000
     maxdate: "2023/12/31"    # the paper gives no search date; its newest screened records are from 2023
+  # The original review's tool (Bindoli 2024: Cochrane RoB 2 for trials and observational studies, AMSTAR-2 for
+  # systematic reviews); the agent drafts its domains with the protocol.
+  rob_tool_name: "Cochrane RoB 2 (AMSTAR-2 for systematic reviews)"
   extraction_fields:
     - {name: study_design, description: "Design (randomised or controlled trial, prospective or retrospective cohort, case series, systematic review), setting, country, follow-up."}
     - {name: population, description: "Patients: sJIA or AOSD, age, MAS criteria used, how many had MAS, MAS at onset or during treatment."}

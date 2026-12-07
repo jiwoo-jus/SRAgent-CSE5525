@@ -11,13 +11,15 @@
 Suites
   e2e          end-to-end: the agent's own search results, real screening and full-text review (no LLM)
   screening    stage-wise screening on the benchmark candidate pool (input supplied; no LLM)
+  review       the evaluated review's own extraction, risk of bias and synthesis, judged as they stand (a
+               person's edits count; the suite that compares the conditions beyond selection)
   stagewise    build the gold-input review (agent extraction, RoB, synthesis on the gold includes)
   grounding    stage-wise extraction / RoB evidence on the gold-input review (+ H6 term validation)
   synthesis    stage-wise synthesis from the judge-verified extraction table
   claim1       report-only vs evidence-linked review of planted errors (simulated reviewer)
   claim2       dependency-aware vs local-edit revision (R0 recovery and source correctness, separately)
   judge        judge validation: known-answer controls, second judge, human audit sheet (prepared only)
-  all          all of the above in this order
+  all          all of the above in this order; or a comma-separated list, e.g. e2e,screening,review
   claim2_rescore  re-score a previous run's Claim 2 against THAT run's R0 (needs --from-run)
 
 After a run, people's work is added to it: `sragent eval-audit` (one filled audit sheet per person, compared with
@@ -41,10 +43,10 @@ from ..stagespec import roles_of
 from ..context import Ctx
 from ..llm import BudgetExceeded, LLMHub, QuotaExhausted
 from ..store import ReviewStore
-from . import claim1, claim2, grounding_eval, judge_validation, screening_eval, stagewise, synthesis_eval
+from . import claim1, claim2, grounding_eval, judge_validation, review_outputs, screening_eval, stagewise, synthesis_eval
 from .common import Judge, save
 
-SUITES = ["e2e", "screening", "stagewise", "grounding", "synthesis", "claim1", "claim2", "judge"]
+SUITES = ["e2e", "screening", "review", "stagewise", "grounding", "synthesis", "claim1", "claim2", "judge"]
 NEEDS_STAGEWISE = {"stagewise", "grounding", "synthesis", "claim1", "claim2", "judge"}
 
 
@@ -132,7 +134,8 @@ def _resume(ctx: Ctx, out: Path) -> dict:
     done = set(R["results"]) | {"e2e" if "end_to_end" in R["results"] else "", "screening" if "stagewise_screening" in R["results"] else "",
                                  "grounding" if "stagewise_extraction_rob" in R["results"] else "",
                                  "synthesis" if "stagewise_synthesis" in R["results"] else "",
-                                 "judge" if "judge_validation" in R["results"] else ""}
+                                 "judge" if "judge_validation" in R["results"] else "",
+                                 "review" if "review_outputs" in R["results"] else ""}
     discarded = []
     for name in ("claim1_partial.json",):   # Claim 2 continues from its partial results (finished runs kept)
         p = out / name
@@ -148,8 +151,18 @@ def _resume(ctx: Ctx, out: Path) -> dict:
     return R, {d for d in done if d}
 
 
+def _suites(suite: str) -> list[str]:
+    """The suites a run asks for: all, or a comma-separated list; an unknown name is refused before anything runs."""
+    asked = SUITES if suite == "all" else [x.strip() for x in suite.split(",") if x.strip()]
+    unknown = [x for x in asked if x not in SUITES + ["claim2_rescore"]]
+    if unknown or not asked:
+        raise ValueError(f"unknown suite {unknown}; choose from all, {', '.join(SUITES)}, claim2_rescore (comma-separated)")
+    return asked
+
+
 def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: bool = False,
         from_run: str | None = None, label: str = "", resume: str | None = None) -> dict:
+    _suites(suite)
     if not gold.labels(ctx):
         raise ValueError(f"No known answers for this run ({ctx.run_dir}/eval_private/gold.json). Evaluation "
                          "needs a benchmark topic (configs/benchmark/) and a finished `sragent run` (search stage).")
@@ -162,7 +175,7 @@ def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: b
         from_run = R["manifest"].get("from_run")
         allow_cache = R["manifest"]["cache_policy"].startswith("reuse")
     else:
-        run_id = time.strftime("%Y%m%d-%H%M%S") + f"_{suite}" + (f"_{label}" if label else "")
+        run_id = time.strftime("%Y%m%d-%H%M%S") + f"_{suite.replace(',', '+')}" + (f"_{label}" if label else "")
         out = root / run_id
         out.mkdir(parents=True, exist_ok=True)
     ectx = eval_context(ctx, out, allow_cache)
@@ -171,7 +184,7 @@ def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: b
     if not resume:
         R = {"manifest": manifest(ctx, ectx, run_id, suite, allow_cache, from_run, out), "results": {}, "cost": {"by_suite": {}}}
     judge = Judge(ectx, out, "judge")
-    todo = [s for s in (SUITES if suite == "all" else [suite]) if s not in done]
+    todo = [s for s in _suites(suite) if s not in done]
     sctx = None
     field_labels = None
     if resume and (out / "stagewise" / "store.json").exists():
@@ -213,6 +226,8 @@ def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: b
                 R["results"]["end_to_end"] = screening_eval.end_to_end(ctx)
             elif s == "screening":
                 R["results"]["stagewise_screening"] = screening_eval.stagewise_screening(ctx)
+            elif s == "review":
+                R["results"]["review_outputs"] = review_outputs.run(ectx, judge, max_studies=ecfg.get("grounding_max_studies"))
             elif s == "grounding":
                 g = grounding_eval.run(sctx, judge, max_studies=ecfg.get("grounding_max_studies"))
                 field_labels = g.pop("_field_labels", {})
@@ -485,6 +500,7 @@ def render(R: dict) -> str:
         s = e["search"]
         L += ["## End-to-end (real search, screening and full-text review)", "",
               f"Universe: {e['universe']}. Search recall {s['gold_found_by_search']}/{s['gold_includes']} ({s['search_recall']}); "
+              f"against the {s.get('gold_in_pubmed')} gold includes indexed in PubMed {_f(s.get('search_recall_pubmed_indexed'))}; "
               f"{s['retrieved']} records retrieved ({s['retrieved_outside_benchmark_pool']} outside the benchmark pool, unscored). "
               f"Citation chasing added {s.get('records_added_by_citation_chasing', 0)} records and found "
               f"{s.get('gold_found_by_citation_chasing_only', 0)} gold includes the search missed.", "",
@@ -495,6 +511,21 @@ def render(R: dict) -> str:
                  f"e.g. by citation chasing) and are left out of the precision above: {', '.join(e['included_unlabelled_rids'][:12])}"
                  + (" …" if e['included_unlabelled'] > 12 else "")] if e.get("included_unlabelled") else []),
               f"- Status of all retrieved records: {e['status_of_retrieved_records']}", ""]
+    rv = X.get("review_outputs")
+    if rv:
+        ex, rb, sy = rv["extraction"], rv["risk_of_bias"], rv["synthesis"]
+        who = ex.get("by_who") or {}
+        L += ["## The review's own outputs, as they stand (not supplied; a person's edits count)", "",
+              f"{rv['included_studies']} included studies.", "",
+              f"- Extraction values checked against each study's own text: {ex['values_judged']} values in "
+              f"{ex['studies_judged']} studies, supported rate {_f(ex['supported_rate'])} {ex['counts']}; "
+              f"values a person edited {(who.get('person') or {}).get('n', 0)} (supported {_f((who.get('person') or {}).get('supported_rate'))}), "
+              f"the agent's {(who.get('agent') or {}).get('n', 0)} (supported {_f((who.get('agent') or {}).get('supported_rate'))})",
+              f"- Risk of bias: {rb['assessments']} assessments, evidence {rb['evidence']}; confirmed or edited by a person "
+              f"{rb['confirmed_or_edited_by_a_person']}",
+              f"- Synthesis: {sy['n_statements']} statements, judge {sy['judge_support']} (supported rate {_f(sy['supported_rate'])}); "
+              f"overgeneralization {_f(sy['overgeneralization_rate'])}; valid citations {_f(sy['citation_validity_rate'])}; "
+              f"edited by a person {sy.get('edited_by_a_person', 0)}", ""]
     s = X.get("stagewise_screening")
     if s and "n_records" in s:
         L += ["## Stage-wise screening (input supplied: benchmark candidate pool)", "",
