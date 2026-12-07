@@ -84,15 +84,53 @@ def run(ctx: Ctx, judge: Judge, out_dir, planted_items: list[dict], n_agree: int
     return out
 
 
-def import_audit(sheet: str) -> dict:
-    """Read a filled audit sheet. Status becomes 'reviewed' only when every item has a HUMAN_LABEL."""
-    rows = list(csv.DictReader(open(sheet, newline="")))
-    done = [r for r in rows if (r.get("HUMAN_LABEL") or "").strip()]
-    agree1 = sum(1 for r in done if r["HUMAN_LABEL"].strip().lower() == str(r["judge1_label"]).strip().lower())
-    agree2 = sum(1 for r in done if r["HUMAN_LABEL"].strip().lower() == str(r["judge2_label"]).strip().lower())
-    status = "reviewed" if rows and len(done) == len(rows) else ("partially_reviewed" if done else "prepared_not_reviewed")
-    return {"status": status, "n_items": len(rows), "n_reviewed": len(done),
-            "human_vs_judge1_agreement": round(agree1 / len(done), 3) if done else None,
-            "human_vs_judge2_agreement": round(agree2 / len(done), 3) if done else None,
-            "human_vs_judge1_kappa": cohen_kappa([r["HUMAN_LABEL"].strip().lower() for r in done],
-                                                 [str(r["judge1_label"]).strip().lower() for r in done]) if done else None}
+# the words a person may write in HUMAN_LABEL, by decision kind (the judge's own answers, lower-cased)
+ALLOWED_LABELS = {"match": ("true", "false"), "genuine": ("true", "false"), "unchanged": ("true", "false"),
+                  "control": ("yes", "no"), "revision": ("yes", "partial", "no")}
+
+
+def read_audit(sheet: str) -> dict:
+    """One person's filled audit sheet. Status becomes 'reviewed' only when every item has a label from its kind's
+    words; a label outside them is listed under 'invalid' and not counted, so the sheet can be fixed and imported
+    again."""
+    rows = list(csv.DictReader(open(sheet, newline="", encoding="utf-8-sig")))
+    labels, invalid, j1, j2 = {}, [], {}, {}
+    for r in rows:
+        v = (r.get("HUMAN_LABEL") or "").strip().lower()
+        if not v:
+            continue
+        if v not in ALLOWED_LABELS.get(r["kind"], (v,)):
+            invalid.append({"item": r["item"], "kind": r["kind"], "label": r["HUMAN_LABEL"],
+                            "allowed": list(ALLOWED_LABELS.get(r["kind"], ()))})
+            continue
+        labels[r["item"]] = v
+        j1[r["item"]], j2[r["item"]] = str(r["judge1_label"]).strip().lower(), str(r["judge2_label"]).strip().lower()
+    status = "reviewed" if rows and len(labels) == len(rows) else ("partially_reviewed" if labels else "prepared_not_reviewed")
+
+    def vs(judge: dict) -> dict:
+        items = list(labels)
+        return {"agreement": round(sum(labels[i] == judge[i] for i in items) / len(items), 3) if items else None,
+                "kappa": cohen_kappa([labels[i] for i in items], [judge[i] for i in items]) if items else None}
+    return {"file": str(sheet), "status": status, "n_items": len(rows), "n_reviewed": len(labels), "invalid": invalid,
+            "labels": labels, "vs_judge1": vs(j1), "vs_judge2": vs(j2)}
+
+
+def combine_audits(labellers: dict) -> dict:
+    """The audit across everyone who labelled the same sheet: done once one person labelled every item, and the
+    agreement between each two people on the items both labelled."""
+    statuses = [x["status"] for x in labellers.values()]
+    status = ("reviewed" if "reviewed" in statuses else
+              "partially_reviewed" if "partially_reviewed" in statuses else "prepared_not_reviewed")
+    names = sorted(labellers)
+    between = {}
+    for a_i, a in enumerate(names):
+        for b in names[a_i + 1:]:
+            la, lb = labellers[a]["labels"], labellers[b]["labels"]
+            both = [i for i in la if i in lb]
+            between[f"{a} / {b}"] = {
+                "n": len(both),
+                "agreement": round(sum(la[i] == lb[i] for i in both) / len(both), 3) if both else None,
+                "kappa": cohen_kappa([la[i] for i in both], [lb[i] for i in both]) if both else None}
+    return {"status": status, "n_labellers": len(names),
+            "n_reviewed": max((x["n_reviewed"] for x in labellers.values()), default=0),
+            "between_people": between}

@@ -158,6 +158,9 @@ def cmd_status(args):
     ss = graph.stale_summary(st)
     print(f"out of date (a dependency changed since they were computed): {ss['n']} {ss['by_type']}"
           + (f"; {ss['pinned']} of them decided or edited by a person (never overwritten)" if ss["pinned"] else ""))
+    failed = [n["id"][3:] for n in st.by_type("fulltext") if n["data"].get("fetch_error")]
+    print(f"full texts not fetched because a server failed: {len(failed)}"
+          + (f" ({', '.join(failed[:10])}{', ...' if len(failed) > 10 else ''}); `sragent run` tries them again" if failed else ""))
     flags = [(n["id"], f) for n in st.nodes.values() for f in n["flags"] if f["status"] == "open"]
     print(f"open flags: {len(flags)}")
     for nid, f in flags[:40]:
@@ -208,7 +211,13 @@ def cmd_eval(args):
 def cmd_eval_audit(args):
     from .eval import run_all
     ctx = _ctx(args)
-    print(json.dumps(run_all.import_audit(ctx, args.run, args.file), indent=1))
+    print(json.dumps(run_all.import_audit(ctx, args.run, args.file, args.labeller), indent=1))
+
+
+def cmd_eval_reading(args):
+    from .eval import run_all
+    ctx = _ctx(args)
+    print(json.dumps(run_all.import_reading_study(ctx, args.run, args.file), indent=1, default=str))
 
 
 def cmd_verify_screening(args):
@@ -354,10 +363,15 @@ def main(argv=None):
     p.add_argument("--label", default=None, help="short label added to the run id")
     p.add_argument("--resume", default=None, help="continue an interrupted evaluation run (same directory and snapshot)")
     p.set_defaults(fn=cmd_eval)
-    p = sub.add_parser("eval-audit", help="import a filled human audit sheet into an evaluation run"); common(p)
+    p = sub.add_parser("eval-audit", help="import one person's filled audit sheet into an evaluation run (each person kept apart)"); common(p)
     p.add_argument("--run", required=True)
     p.add_argument("--file", required=True)
+    p.add_argument("--labeller", default=None, help="the person's name (default: the file name without .csv)")
     p.set_defaults(fn=cmd_eval_audit)
+    p = sub.add_parser("eval-reading", help="score the reading study's answer sheets against an evaluation run's Claim 1 sets (judge calls)"); common(p)
+    p.add_argument("--run", required=True)
+    p.add_argument("--file", required=True, action="append", help="one session's answer sheet; repeat for more")
+    p.set_defaults(fn=cmd_eval_reading)
 
     p = sub.add_parser("verify-screening", help="a second reading (the screening verifier) of screening decisions already made; disagreements go to a person"); common(p)
     p.add_argument("--mode", default="pending", choices=["pending", "conflict", "full_text", "all"],

@@ -1,27 +1,24 @@
-# BENCHMARK topic: pharmacokinetics of emicizumab in humans. It has a known answer, so runs can be
-# scored with `sragent eval` and sampled with pipeline.max_records.
+# BENCHMARK topic: pharmacokinetics of emicizumab in humans. It has a known answer, so runs can be scored with
+# `sragent eval` and sampled with pipeline.max_records.
 # Known answer (gold standard): SYNERGY "Donners_2021" (Donners et al., Clin Pharmacokinet 2021;
-# doi:10.1007/s40262-021-01042-w), 15 included studies among the screened records.
+# doi:10.1007/s40262-021-01042-w): 253 records, all 15 included studies.
 topic:
   key: emicizumab_pk
   question: >-
     What are the pharmacokinetics of emicizumab in humans (exposure, key PK parameters, dosing
     regimens, special populations), and how does emicizumab exposure relate to efficacy?
-  # Eligibility text published by the original review (used as the seed for the protocol;
-  # the agent turns it into atomic criteria that you can edit in runs/<name>/protocol.yaml).
+  # Eligibility text published by the original review (the seed for the protocol).
   seed_eligibility: >-
     The following inclusion criteria were applied: emicizumab studies providing (1) data on humans,
     (2) original PK data or modeled PK data or PK/PD relationships, and (3) access to the abstract
     and the full text in English.
-  # Deterministic exclusions applied before any LLM call or human decision (see sragent/rules.py).
-  # Conference abstracts fail "access to ... the full text"; reviews fail "original PK data".
   screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
   records:
-    source: synergy          # synergy | pubmed | file
+    source: synergy
     synergy_key: Donners_2021
     data_dir: data
     pubmed_retmax: 500
-    maxdate: "2021/03/01"    # the original search date; keeps the agent's search comparable
+    maxdate: "2021/03/01"    # the original search date
   extraction_fields:
     - {name: study_design, description: "Design, phase and setting (e.g. phase 1 first-in-human, phase 3 RCT, population PK analysis, real-world cohort, case report)."}
     - {name: population, description: "Who received emicizumab: healthy volunteers or patients; age group; haemophilia A severity; FVIII inhibitor status; key subgroups."}
@@ -33,11 +30,3 @@ topic:
     - {name: pk_results, description: "Key PK results with numbers and units (e.g. trough concentration, half-life, clearance, volume, bioavailability), with the regimen/subgroup they apply to."}
     - {name: exposure_response, description: "Reported relationship between emicizumab concentration/exposure and efficacy (e.g. bleeding rate) or PD markers; NR if not studied."}
     - {name: efficacy_safety, description: "Main efficacy (e.g. annualised bleeding rate) and safety findings, with numbers."}
-  rob_tool_name: "PK-study quality domains (adapted from ClinPK reporting items and Cochrane RoB concepts)"
-  rob_domains:
-    - {name: participant_selection, description: "Is the study population clearly defined and appropriate for the PK question?"}
-    - {name: dosing_documentation, description: "Are dose, schedule and administration documented so exposure can be interpreted?"}
-    - {name: sampling_and_bioanalysis, description: "Are the PK sampling schedule and a validated bioanalytical assay described?"}
-    - {name: pk_analysis, description: "Is the PK analysis method (NCA / population model) appropriate and adequately described/validated?"}
-    - {name: missing_data, description: "Are missing PK samples, dropouts or exclusions reported and unlikely to bias results?"}
-    - {name: selective_reporting, description: "Are all planned PK outcomes reported (no evidence of selective reporting)?"}

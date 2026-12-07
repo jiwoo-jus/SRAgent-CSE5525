@@ -66,7 +66,7 @@ def make_ctx(tmp_path, fulltexts=("1001", "1002", "1003"), extra_cfg: dict | Non
         if r["rid"] in fulltexts:
             (fdir / f"{r['rid']}.txt").write_text(f"## Title\n{r['title']}\n## Methods\n" + (r["abstract"] + " ") * 25)
     from sragent.config import deep_merge
-    cfg = load_config(ROOT / "configs/benchmark/emicizumab_pk/topic.yaml", deep_merge({
+    cfg = load_config(ROOT / "tests/fixtures/topic.yaml", deep_merge({
         "run_dir": str(tmp_path / "run"), "cache_dir": str(tmp_path / "cache"), "budget": unlimited_budget(1.0),
         "llm_defaults": {"concurrency": 1}, "models": {"default": {"writer": {"provider": "mock", "model": "mock"}}},
         "pipeline": {"fulltext": False, "validate_terms": False, "citation_chasing": False},
@@ -218,6 +218,52 @@ def test_eval_suites_offline(tmp_path):
     r = todos.apply(ctx, {"todo_id": "protocol", "option": "approve"})
     assert not r["ok"] and "agent-only" in r["message"]
     assert provenance.summary(ctx)["pdf_provision"]["files_supplied"] >= 3
+    # people's work added to the run: two labellers of one audit sheet, kept apart and compared with each other
+    import csv as _csv
+    from sragent.eval import judge_validation
+    rows = list(_csv.DictReader(open(out / "human_audit_sheet.csv")))
+    def filled(name, change):
+        p = tmp_path / f"{name}.csv"
+        with open(p, "w", newline="") as f:
+            w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            for i, r in enumerate(rows):
+                w.writerow({**r, "HUMAN_LABEL": change(i, r) if change else judge_validation.ALLOWED_LABELS[r["kind"]][0].upper()})
+        return str(p)
+    words = judge_validation.ALLOWED_LABELS
+    a = run_all.import_audit(ctx, rid_, filled("emicizumab_ana_audit", None))
+    assert a["labeller"] == "emicizumab_ana_audit" and a["status"] == "reviewed" and not a["invalid"]
+    b = run_all.import_audit(ctx, rid_, filled("emicizumab_ben_audit", lambda i, r: "maybe" if i == 0 else words[r["kind"]][-1] if i == 1 else words[r["kind"]][0]))
+    assert b["status"] == "partially_reviewed" and [x["item"] for x in b["invalid"]] == [rows[0]["item"]]
+    run_all.import_audit(ctx, rid_, filled("emicizumab_ana_audit", None))           # imported again: replaced, not added
+    ha = json.loads((out / "results.json").read_text())["results"]["judge_validation"]["human_audit"]
+    pair = ha["between_people"]["emicizumab_ana_audit / emicizumab_ben_audit"]
+    assert ha["status"] == "reviewed" and ha["n_labellers"] == 2 and pair["n"] == len(rows) - 1 and pair["agreement"] < 1
+    # the reading study: one answer sheet per session, scored like the simulated reviewer
+    import pytest
+    from sragent.eval import reading_study
+    planted = json.loads((out / "results.json").read_text())["results"]["claim1"]["sets"][0]["planted"]
+    def sheet(name, version, flags):
+        p = tmp_path / f"{name}.csv"
+        with open(p, "w", newline="") as f:
+            w = _csv.writer(f)
+            w.writerow(reading_study.COLUMNS)
+            for i, fl in enumerate(flags or [("", "", "", "")]):
+                w.writerow([name, "a", version, "10:00" if i == 0 else "", "10:30" if i == 0 else "", "10:12", *fl])
+        return str(p)
+    p1 = sheet("P1", "report-only", [(planted[0]["location"], planted[0]["type"], "This value does not match the paper", "use the paper's value"),
+                                     ("S1", "synthesis", "Overstated", "")])
+    p2 = sheet("P2", "evidence_linked", [])                                        # nothing found: one row, times only
+    with pytest.raises(ValueError, match="version must be"):
+        run_all.import_reading_study(ctx, rid_, [sheet("P3", "both", [])])
+    rs = run_all.import_reading_study(ctx, rid_, [p1, p2])
+    by = {s["participant"]: s for s in rs["sessions"]}
+    assert by["P1"]["version"] == "report_only" and by["P1"]["n_flags"] == 2 and by["P1"]["minutes"] == 30
+    assert by["P2"]["n_flags"] == 0 and by["P2"]["recall"] == 0 and set(rs["aggregate"]) == {"report_only", "evidence_linked"}
+    disk = json.loads((out / "results.json").read_text())
+    assert disk["results"]["claim1"]["human_materials"]["status"] == "used"
+    report_md = (out / "EVAL_REPORT.md").read_text()
+    assert "Claim 1 with people" in report_md and "Between people" in report_md
 
 
 def test_todos_answers_and_user_files(tmp_path):
@@ -1978,7 +2024,7 @@ def test_provider_specific_options_are_not_inherited_across_providers():
     """The default writer on local vLLM with extra_body (chat_template_kwargs): a stage or role on an API model must
     not inherit it (Anthropic rejects unknown request fields); one that sets its own keeps it."""
     from sragent.config import load_config, model_for
-    cfg = load_config(ROOT / "configs/benchmark/emicizumab_pk/topic.yaml", {
+    cfg = load_config(ROOT / "tests/fixtures/topic.yaml", {
         "models": {"default": {"writer": {"provider": "local", "model": "auto", "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}},
                                "verifier": {"model": "gpt-6.1-sol", "extra_body": {"foo": 1}}},
                    "protocol": {"writer": "claude-sonnet-5-5"}, "screen": {"writer": {"reasoning_effort": None}}}})
@@ -2236,7 +2282,7 @@ def test_data_items_changed_in_the_interface_at_any_stage(tmp_path):
     from sragent.ui.configs import Library
     cdir = tmp_path / "configs" / "review" / "t"
     cdir.mkdir(parents=True)
-    topic = (ROOT / "configs/benchmark/emicizumab_pk/topic.yaml").read_text()
+    topic = (ROOT / "tests/fixtures/topic.yaml").read_text()
     (cdir / "topic.yaml").write_text(topic)
     recf = tmp_path / "recs.jsonl"
     recf.write_text("\n".join(json.dumps(r) for r in RECORDS))
@@ -2934,7 +2980,7 @@ def test_a_rows_item_extracts_one_checked_row_per_result_and_exports_them(tmp_pa
         return out
 
     monkeypatch.setattr(sys.modules[__name__], "mock_fn", with_rows)
-    base = yaml.safe_load((ROOT / "configs/benchmark/emicizumab_pk/topic.yaml").read_text())["topic"]["extraction_fields"]
+    base = yaml.safe_load((ROOT / "tests/fixtures/topic.yaml").read_text())["topic"]["extraction_fields"]
     (tmp_path / "bad").mkdir()
     with pytest.raises(ValueError, match="needs columns"):
         make_ctx(tmp_path / "bad", extra_cfg={"topic": {"extraction_fields": base + [{**ROWS_FIELD, "columns": {}}]}})
@@ -3004,7 +3050,7 @@ def test_figure_only_rows_get_estimates_marked_as_such(tmp_path, monkeypatch):
     import csv
     import yaml
     from sragent import figures, ops, pipeline
-    base = yaml.safe_load((ROOT / "configs/benchmark/emicizumab_pk/topic.yaml").read_text())["topic"]["extraction_fields"]
+    base = yaml.safe_load((ROOT / "tests/fixtures/topic.yaml").read_text())["topic"]["extraction_fields"]
     field = {**ROWS_FIELD, "columns": {"experiment": "text", **ROWS_FIELD["columns"], "sd": "number"}}
     import mock_llm
     asked, real = [], mock_llm.mock_fn

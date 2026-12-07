@@ -117,7 +117,7 @@ def build(tmp_path, fulltexts=FULLTEXTS, **cfg_over) -> Ctx:
             "llm_defaults": {"concurrency": 1}, "models": {"default": {"writer": {"provider": "mock", "model": "mock"}}},
             "pipeline": {"fulltext": False, "validate_terms": False, "citation_chasing": False},
             "topic": {"records": {"source": "file", "file": str(recf)}}}
-    cfg = load_config(ROOT / "configs/benchmark/emicizumab_pk/topic.yaml", _merge(over, cfg_over))
+    cfg = load_config(ROOT / "tests/fixtures/topic.yaml", _merge(over, cfg_over))
     ctx = Ctx.create(cfg, mock_fn=golden_mock)
     ctx.quiet = True
     return ctx

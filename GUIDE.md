@@ -42,12 +42,12 @@ pytest -q tests/                      # offline tests with a mock LLM (no cost)
 sragent ui                                                         # opens http://127.0.0.1:8765
 sragent ui --config configs/review/<your_topic>/run.yaml          # or open one run file directly
 
-# the benchmark (known answer): the main results of section 11.0
-sragent run    --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml
-sragent eval   --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml --suite all
+# the benchmark (known answer): five topics, each an agent-only and a human-in-the-loop run (section 10.0)
+sragent run    --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml
+sragent eval   --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml --suite all
 
 # the same on your own vLLM servers (free; section 4): a run file with models: {default: {writer: {provider: local, model: auto}}}
-sragent local-endpoints --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml --probe
+sragent local-endpoints --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml --probe
 ```
 
 `configs/benchmark/` holds topics with a known answer (to measure the agent; `sragent eval` works); `configs/review/` holds real reviews (no known answer). A run file's path is its name: `configs/<kind>/<topic>/<run>.yaml` writes to `runs/<kind>/<topic>/<run>/`. `sragent runs` lists every run file with the state of its outputs; `configs/README.md` explains the files.
@@ -69,9 +69,10 @@ SRAgent/
   configs/                       see configs/README.md
     models.yaml                  the model catalog: provider and price of each model (run files choose by name)
     benchmark/                   topics WITH a known answer: measure the agent (`sragent eval`)
-      emicizumab_pk/
-        topic.yaml                   question, seed criteria, records, extraction fields, RoB domains
-        gemini_agentonly.yaml        all records, agent only (evaluation condition 1) -> main results
+      <topic>/                     emicizumab_pk, bpd_psychotherapy, biosimilar_retransition, mas_still_therapy, selenium_rodents
+        topic.yaml                   question, seed criteria, records, extraction fields
+        v4_agentonly.yaml            all records, agent only (evaluation condition 1)
+        v4_humanloop.yaml            the same, human in the loop (evaluation condition 2)
     review/                      topics WITHOUT a known answer: real reviews
       _template/                   topic.yaml + run.yaml to copy
   sragent/
@@ -121,9 +122,9 @@ SRAgent/
                    inject, claim1, claim2, judge_validation, stats, common
   tests/           offline tests + a schema-valid mock LLM
   docs/            pipeline.md (how the pipeline works, stage by stage), screenshots, RESULTS.md (results log), roadmap.md (what is left to do)
-  data/            resolved benchmark records (donners_2021_records.jsonl)
+  data/            resolved benchmark records, one file per topic (`sragent data --synergy <key>`)
   runs/          run outputs (git-ignored); the same path as the run file under configs/
-    benchmark/emicizumab_pk/gemini_agentonly/   the main results (section 11.0); eval/README.md lists its evaluations
+    benchmark/<topic>/v4_agentonly/   a review and its evaluation runs (eval/runs/<run_id>/)
 ```
 
 ---
@@ -167,7 +168,7 @@ The same pipeline runs on vLLM servers that are already running, for example on 
 ### 4.1 Register the servers
 
 ```bash
-sragent local-endpoints --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml --nodes <node1> <node2> --probe
+sragent local-endpoints --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml --nodes <node1> <node2> --probe
 sragent run --config configs/benchmark/emicizumab_pk/local_agentonly.yaml
 ```
 
@@ -328,7 +329,7 @@ What the stage pages ask of you (the *Needs you* part of each stage page)
 
 Decisions stay in sync: excluding a study removes it from the PMID list and from risk of bias immediately; "Update now" (or the Needs-you item that appears after any change) brings extraction and synthesis in line.
 
-Screenshots (2026-12-03) of a human-in-the-loop benchmark review, `benchmark/emicizumab_pk/check31_humanloop` (one low-cost model everywhere; the whole pipeline with a person's steps): `docs/ui_overview.png` (Overview), `docs/ui_protocol.png` (the Protocol page: toolbar, the criteria with their group, asking the agent for a change, inputs and what uses it), `docs/ui_search.png`, `docs/ui_fulltexts.png` (Full texts), `docs/ui_eligibility.png` (Full-text screening, with the toolbar and the items table), `docs/ui_rob.png`, `docs/ui_synthesis.png`, `docs/ui_needs_you.png`, `docs/ui_settings.png`, `docs/ui_studies.png`, `docs/ui_study_page.png` (the eligibility review after extraction, settled by the verifier), `docs/ui_activity.png`, `docs/ui_configs.png` (the Configs page) and `docs/ui_config_editor.png` (editing the run file, with its check).
+Screenshots (2026-12-03) of a human-in-the-loop benchmark review on `emicizumab_pk` (one low-cost model everywhere; the whole pipeline with a person's steps): `docs/ui_overview.png` (Overview), `docs/ui_protocol.png` (the Protocol page: toolbar, the criteria with their group, asking the agent for a change, inputs and what uses it), `docs/ui_search.png`, `docs/ui_fulltexts.png` (Full texts), `docs/ui_eligibility.png` (Full-text screening, with the toolbar and the items table), `docs/ui_rob.png`, `docs/ui_synthesis.png`, `docs/ui_needs_you.png`, `docs/ui_settings.png`, `docs/ui_studies.png`, `docs/ui_study_page.png` (the eligibility review after extraction, settled by the verifier), `docs/ui_activity.png`, `docs/ui_configs.png` (the Configs page) and `docs/ui_config_editor.png` (editing the run file, with its check).
 
 ![Overview](docs/ui_overview.png)
 
@@ -405,7 +406,8 @@ Commands that work on one review take `--config` (`ui` optionally). `--budget` a
 | `sragent eval-summary --config C [--run ID] [--note "..."] [--append docs/RESULTS.md]` | One comparable Markdown row (fixed columns) from an evaluation run's `results.json` and manifest; `--append` adds it to the results log (`docs/RESULTS.md`, complete runs at a fixed commit only). |
 | `sragent eval --config C --suite all\|e2e\|screening\|stagewise\|grounding\|synthesis\|claim1\|claim2\|judge [--n-cases N] [--allow-cache] [--from-run ID] [--label L]` | One evaluation run in `eval/runs/<id>/` (section 10.0). `--from-run` reuses that run's stage-wise review, or names the run to re-score with `--suite claim2_rescore`. Benchmark topics only (it needs the known answers). |
 | `sragent eval --config C --resume ID` | Continues an interrupted evaluation run in place. |
-| `sragent eval-audit --config C --run ID --file sheet.csv` | Imports a filled human audit sheet into that run. |
+| `sragent eval-audit --config C --run ID --file sheet.csv [--labeller NAME]` | Adds one person's filled audit sheet to that run. Each person is kept apart (the name defaults to the file name; importing again under the same name replaces theirs), compared with both judges, and with every other person who labelled the same sheet. A label that is not one of its kind's words is listed and not counted. **No LLM calls.** |
+| `sragent eval-reading --config C --run ID --file S1.csv [--file S2.csv ...]` | Scores the reading study's answer sheets (one per session) against that run's Claim 1 sets, with the run's judge and the simulated reviewer's matching; a session imported again replaces its score. A few judge calls per session, added to the run's cost. |
 | `sragent data --synergy KEY` | Downloads and resolves another SYNERGY dataset. |
 
 ### 7.4 Feedback examples (command line)
@@ -516,7 +518,7 @@ These run during every review, not only in evaluation.
 
 These rules apply to every evaluation from now on (`sragent eval`, code in `sragent/eval/`).
 
-**1. Two human-involvement conditions** (`pipeline.human_mode`; condition 1 is `configs/benchmark/emicizumab_pk/gemini_agentonly.yaml`, condition 2 is the same file copied as `gemini_humanloop.yaml` with `human_mode: human_in_the_loop` and no `fulltext_unclear`, so each condition has its own run folder)
+**1. Two human-involvement conditions** (`pipeline.human_mode`; every benchmark topic has a matched pair, `configs/benchmark/<topic>/v4_agentonly.yaml` and `v4_humanloop.yaml`, the same models and checks, differing only in the people settings, so each condition has its own run folder)
 
 | Condition | What people may do |
 |---|---|
@@ -524,6 +526,8 @@ These rules apply to every evaluation from now on (`sragent eval`, code in `srag
 | `human_in_the_loop` | additionally decide eligibility, edit content, confirm RoB, approve or reject proposals, send feedback |
 
 Every human input goes to `<run_dir>/provenance.jsonl` with a category: `pdf_provision` (file name, size, sha256, or "not obtainable") or `human_judgment` (decision, edit, approval, feedback, re-run request), plus `annotation` for comments that change nothing and `config_change` for review-defining settings changed after the start and accepted on purpose. Each evaluation run records both counts separately and whether the condition was respected.
+
+**No PDFs are added in the v4 runs**, in either condition: both read only the full texts the system fetches (Europe PMC, PMC, Unpaywall, OpenAlex), so the full texts are the same in both conditions and the difference between them is the people's judgments alone. A study whose full text was not fetched stays *not retrieved*; nobody declares it not obtainable or decides it without its full text. Before an evaluation, run the review again until no `fetch_error` is left (a server error is tried again on the next run).
 
 **2. Final inclusion only after a full-text review** (both conditions). Title/abstract screening only excludes or forwards. Every forwarded record is retrieved and screened on its full text. If no full text can be obtained automatically, only those records are requested (`fulltext/needed_pdfs.csv`: file name, PMID, DOI, reason) and PDFs put in that folder are read and screened at the next full-text screening. Four outcomes are always kept apart: **not retrieved**, **unreadable file**, **undecided** after the full text, **excluded** as ineligible. A person cannot include a study without a full text either.
 
@@ -551,7 +555,7 @@ Supplied inputs are marked in the run record and in the report. They live in a s
 
 **One run = one result set.** Each `sragent eval` call creates `eval/runs/<run_id>/` with its own `usage.jsonl` (cost and budget are per run), `results.json`, and `EVAL_REPORT.md` rendered from that same `results.json`. Nothing from earlier runs is merged in. A run stopped by a budget or provider quota is marked *interrupted* and continues in place with `--resume <run_id>` (finished suites kept, the unfinished suite restarted; its partial attempt is set aside but its cost stays in the run).
 
-**Human audit.** The judge-audit sheet and the Claim 1 human-study materials are prepared, and stay `prepared_not_reviewed` / `prepared_not_used` until a person fills them in (`sragent eval-audit --run <id> --file sheet.csv` imports the labels; status becomes `reviewed` only when every item is labelled).
+**Human audit.** The judge-audit sheet and the Claim 1 human-study materials are prepared, and stay `prepared_not_reviewed` / `prepared_not_used` until people fill them in. `sragent eval-audit --run <id> --file sheet.csv` adds one person's labels (status becomes `reviewed` once one person has labelled every item; two people on the same sheet are compared with each other). `sragent eval-reading --run <id> --file <session>.csv` scores the reading study's answer sheets (status `used`).
 
 Following the advisor, every claim is turned into hypotheses about LLM behaviour, and gold answers are created **by construction** so an LLM judge only has to compare things against a known answer (an easier and more reliable task than open-ended quality rating). Human time is reserved for a small audit of the judge.
 
@@ -589,7 +593,7 @@ The four error types named in the proposal, each with a known correction.
 * A simulated reviewer (role `reviewer`) audits each set in each condition (full crossing; for an LLM, order and learning effects do not exist, so counterbalancing reduces to crossing, and `claim1_repeats` adds sampling variance). Set `eval.models.reviewer` explicitly and keep it the same across the runs you compare: left unset it falls back to the default writer, and Claim 1 then measures that model's reading of long materials as much as the materials themselves (the run file warns). The evidence bundle is cut per study to the same character cap as the source papers (`claim1_source_chars`), and that cap is lowered for both conditions until the larger bundle fits `claim1_total_chars`, so the two conditions differ in what the reviewer sees, not in how much, and neither exceeds what the reviewer model can read. Under each synthesis statement the bundle lists the cited studies' extracted values (design, population, sample size, regimen, results), so a statement can be checked in place; without them nobody found the planted synthesis errors (run 20261020-162231_all_v3b, 0 of 3 in both conditions). The bundle gives the criterion-level assessments with quotes only for the included studies; a record excluded at full text is one line with its decision and the reasons (otherwise 90 screened records' assessments dwarf the 16 studies the reviewer audits and the cap-fitting starves both conditions of source text, as happened in run 20261020-151306_all_v3). A reviewer reply cut off at the output limit is retried with more room, never counted as "no errors" (`reply_ok` per observation). Use `reasoning_effort: low` for the reviewer role: it reads long materials and only has to list errors.
 * Scoring. A flag is matched to a planted error by location, then the judge decides whether it identifies that error and whether the proposed correction is right. Unmatched flags are checked by the judge against the source as **genuine natural errors** or false alarms (this is how "naturally occurring system errors" from the proposal enter the precision).
 * Measures (proposal list): precision and recall of error detection, proportion correctly repaired, time per correctly resolved error, false alarms on accurate content.
-* Light human study. `eval/claim1_human_materials/` contains `set_<X>_report_only.md` and `set_<X>_evidence_linked.html` per error set plus instructions, so a few participants can do the same task under a time limit and be scored with the same judge.
+* Light human study. `eval/claim1_human_materials/` contains `set_<X>_report_only.md` and `set_<X>_evidence_linked.html` per error set plus instructions, so a few participants can do the same task under a time limit. Each session's answers go in one CSV (`participant,set,version,session_start,session_end,time_found,location,error_type,description,proposed_correction`; the times on the first row; a session with nothing found is that one row). `sragent eval-reading` scores them with the same judge and matching as the simulated reviewer, checks every unmatched flag as a genuine error or a false alarm, and reports minutes per resolved error (`eval/reading_study.py`). A participant reads different sets in the two versions, so the versions are paired by participant across topics.
 
 ### 10.4 Claim 2, dependency-aware vs local edit (`eval/claim2.py`)
 
@@ -615,7 +619,7 @@ Measures (proposal list): accuracy of the requested correction; proportion of ne
 
 1. **Known-answer controls.** For every planted extraction or synthesis error, the judge sees (gold, corrupted, revised = gold) and (gold, corrupted, revised = corrupted). The right labels are known, so judge accuracy is measured directly.
 2. **Inter-judge agreement.** A second judge model re-labels a random sample of the primary judge's decisions; Cohen's kappa overall and per decision type.
-3. **Human audit sheet.** `human_audit_sheet.csv` lists a few items, disagreements first, with both judges' labels and rationales and empty `HUMAN_LABEL` and `HUMAN_NOTE` columns. This is the only human scoring needed if (1) and (2) look good.
+3. **Human audit sheet.** `human_audit_sheet.csv` lists a few items, disagreements first, with both judges' labels and rationales and empty `HUMAN_LABEL` and `HUMAN_NOTE` columns. `HUMAN_LABEL` takes the kind's own words: `true`/`false` (match, genuine, unchanged), `yes`/`no` (control), `yes`/`partial`/`no` (revision). This is the only human scoring needed if (1) and (2) look good; two people labelling the same sheet give the agreement between people as well.
 
 ### 10.6 Scaling up for the paper
 
@@ -627,11 +631,11 @@ The test run used tiny sizes. On OSC (free) use `max_records: null`, `claim1_set
 
 Complete evaluation runs are logged, one comparable row each, in `docs/RESULTS.md` (`sragent eval-summary`). The sections below discuss the runs that became results.
 
-> **Protocol note.** 11.1 to 11.6 were produced under the earlier protocol (studies could be included from the abstract; one cumulative `eval/results.json`). They are kept for reference and are not comparable one-to-one with runs under 10.0. Results under the current protocol are in `runs/benchmark/emicizumab_pk/gemini_agentonly/eval/runs/<run_id>/EVAL_REPORT.md` (section 11.0).
+> **Protocol note.** 11.1 to 11.6 were produced under the earlier protocol (studies could be included from the abstract; one cumulative `eval/results.json`). They are kept for reference and are not comparable one-to-one with runs under 10.0. The run folders behind 11.0 to 11.7 were made by earlier code and are archived outside the repository; their run files are removed. These results are replaced by the v4 runs (section 10.0).
 
 ### 11.0 Current protocol, agent-only condition
 
-Run `20261013-021135_all_agent_only_pdfs` (report: `runs/benchmark/emicizumab_pk/gemini_agentonly/eval/runs/<run>/EVAL_REPORT.md`), with the evidence-aware re-score of Claim 2 in `20261013-120357_claim2_rescore_evidence_aware`. Models: `configs/benchmark/emicizumab_pk/gemini_agentonly.yaml` (one fast low-cost model as the agent and the simulated reviewer, a stronger model of the same provider as judge, an open model as second judge), fresh model calls. Human involvement: 17 PDFs supplied plus 1 declared not obtainable, 0 human judgments (condition respected). The run was resumed twice (budget stop, then a resume bug that dropped unstarted Claim 2 cases; they were rebuilt with the same seed). An earlier run (`20261006-114947`) used truncated full texts and is superseded.
+Run `20261013-021135_all_agent_only_pdfs` (run folder archived), with the evidence-aware re-score of Claim 2 in `20261013-120357_claim2_rescore_evidence_aware`. Models (one fast low-cost model as the agent and the simulated reviewer, a stronger model of the same provider as judge, an open model as second judge), fresh model calls. Human involvement: 17 PDFs supplied plus 1 declared not obtainable, 0 human judgments (condition respected). The run was resumed twice (budget stop, then a resume bug that dropped unstarted Claim 2 cases; they were rebuilt with the same seed). An earlier run (`20261006-114947`) used truncated full texts and is superseded.
 
 **End-to-end** (the agent's search + citation chasing, real screening and full-text review)
 
@@ -751,7 +755,7 @@ Search found 15/15 gold includes. The evidence-linked reviewer recalled 8/10 pla
 
 ### 11.7 Recommended-model configuration after the fix rounds (run 20261020-162231_all_v3b, git 43731ea)
 
-The first complete run of the post-refactor code with the recommended models (`configs/benchmark/emicizumab_pk/recommended_v3_agentonly.yaml`: a low-cost model for screening, full texts, citation chasing and risk of bias; a stronger model of the same provider at high effort for protocol, search, extraction, synthesis and revisions; a model of a second provider as verifier and second judge; a third provider's models as judge and, at low effort, reviewer), at development sizes (Claim 1: 3 sets x 1 repeat; Claim 2: 2 cases per type). The row is in `docs/RESULTS.md`. Review $1.84, evaluation $8.63.
+The first complete run of the post-refactor code with the recommended models (a low-cost model for screening, full texts, citation chasing and risk of bias; a stronger model of the same provider at high effort for protocol, search, extraction, synthesis and revisions; a model of a second provider as verifier and second judge; a third provider's models as judge and, at low effort, reviewer), at development sizes (Claim 1: 3 sets x 1 repeat; Claim 2: 2 cases per type). The row is in `docs/RESULTS.md`. Review $1.84, evaluation $8.63.
 
 * Selection: end-to-end recall 0.93, precision 0.93 (16 included, 14 of 15 gold; the missed one is a correspondence page whose PDF holds no PK data); title/abstract forwarding recall 1.0. The decisive full-text prompt with the whole paper in view did this: one inclusion by the unclear rule against 24 in the run before the fixes.
 * Grounding: extraction values supported by their cited sentences 0.70 (0 unsupported, the rest partial), evidence located 0.99.

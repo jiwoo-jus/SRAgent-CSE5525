@@ -4,10 +4,10 @@
 configs/
   models.yaml                 the model catalog: provider and price of each model (written once)
   benchmark/                  topics WITH a known answer: to measure the agent
-    emicizumab_pk/
+    emicizumab_pk/              one folder per topic (five topics)
       topic.yaml                what to review (question, criteria, records, fields)
-      gemini_agentonly.yaml     a run = topic + the models it chooses + settings
-      ...
+      v4_agentonly.yaml         a run = topic + the models it chooses + settings
+      v4_humanloop.yaml         the same run with people in the loop
   review/                     topics WITHOUT a known answer: real systematic reviews
     _template/                  copy this folder to start one (topic.yaml + run.yaml)
 ```
@@ -33,14 +33,11 @@ Evaluation is not a separate kind of run: `sragent eval` reads a finished benchm
 
 | Run file | Models | Records | People |
 |---|---|---|---|
-| `benchmark/emicizumab_pk/gemini_agentonly.yaml` | `gemini` provider (agent `gemini-3.8-flash`, judge `gemini-3.1-pro-preview`, second judge `gemma-4-31b-it`) | all | agent only (people only supply PDFs). The main results (GUIDE 11.0); `runs/.../gemini_agentonly/eval/README.md` lists its evaluations |
-| `benchmark/emicizumab_pk/recommended_v3_agentonly.yaml` | the recommended models (below) | all | agent only. GUIDE 11.7 |
-| `benchmark/emicizumab_pk/haiku_anchored_agentonly.yaml`, `haiku_blind_agentonly.yaml` | one low-cost model at low effort | all | agent only. The screening verifier anchored or blind (`verify_screening_blind`), `verify_screening: all` |
-| `benchmark/emicizumab_pk/check31_humanloop.yaml` | one low-cost model at low effort | all | human in the loop, the person's steps made by operations: structured replies, batches, a criteria edit partway, a stop and a resume, added PDFs, stage audits |
-| `benchmark/emicizumab_pk/check24_locator.yaml`, `check25_plain.yaml`, `check25_agent.yaml` | one low-cost model at low effort | all | human in the loop: the evidence locator, and Claim 2 with and without the feedback agent (both no gain, off by default) |
+| `benchmark/<topic>/v4_agentonly.yaml` (five topics) | Sonnet for every writing stage (medium; high for protocol, search, extraction, synthesis, feedback), verifier `gpt-6.1-sol`; judge `gemini-3.1-pro-preview`, second judge `gpt-6.1-sol`, reviewer `gemini-3.8-flash` | all | agent only (evaluation condition 1). No PDFs are added: only the full texts the system fetches |
+| `benchmark/<topic>/v4_humanloop.yaml` | the same | all | human in the loop (evaluation condition 2), `confirm_search`; otherwise the same as its agent-only pair |
 | `review/_template/run.yaml` | `gemini` provider | all | human in the loop; template |
 
-Other runs are made from these when needed, e.g. the second evaluation condition (GUIDE 10.0): copy `gemini_agentonly.yaml` as `gemini_humanloop.yaml`, set `human_mode: human_in_the_loop` and drop `fulltext_unclear`. For another model, change the cells under `models:` (and `eval.models`) to names from the catalog. For your own vLLM servers, write `{provider: local, model: auto}` as `models.default.writer` (below).
+Other runs are made from these when needed. For another model, change the cells under `models:` (and `eval.models`) to names from the catalog. For your own vLLM servers, write `{provider: local, model: auto}` as `models.default.writer` (below).
 
 ## The model catalog (`models.yaml`)
 
@@ -58,7 +55,7 @@ Roles: the **writer** produces a stage's output; the **verifier** reads again wh
 
 ## Recommended models (October 2026 prices)
 
-The rule: a cheap model for the high-volume work whose mistakes a later step catches; a stronger model for the few calls that everything else rests on; and checks by a model of another family than the writer. `benchmark/emicizumab_pk/recommended_v3_agentonly.yaml` is set up this way. "Where" is a cell under `models:` (the writer, unless it says verifier).
+The rule: a cheap model for the high-volume work whose mistakes a later step catches; a stronger model for the few calls that everything else rests on; and checks by a model of another family than the writer. The v4 benchmark run files depart from it on purpose: Sonnet writes every stage, screening included, so the low-cost model's screening errors are not part of what is measured (about four times the review cost); the verifier stays of another family. "Where" is a cell under `models:` (the writer, unless it says verifier).
 
 | Where | Model, effort | Why |
 |---|---|---|
@@ -84,7 +81,7 @@ Costs (benchmark sizes: about 300 records, 130 full texts, 26 included): a revie
 2. **Layering.** `include:` files are loaded first, in order; keys in the including file override them. Nested sections merge key by key, so a run file writes only what it changes. Anything not written takes its default from the one list of settings, `sragent/settings.py` (tables under Keys below).
 3. **Models inherit.** The model of a stage and role is `llm_defaults`, then `models.default.<role>`, then `models.<stage>.<role>`; write in a cell only what differs (a model name alone, or `{model, reasoning_effort, ...}`). A verifier with no cell of its own is `models.default.writer`. The evaluation roles are `eval.models.<role>` over `models.default.writer`. The provider and price of a cell's model come from the catalog, unless the cell writes its own.
 4. **Paths.** `include`, `api_env`, `local.endpoints_file` and `models_file` are relative to the file they are written in. `cache_dir`, `pipeline.fulltext_dir` and the topic's `records.data_dir`, `records.file` and `protocol_file` are relative to the project root (run `sragent` from there). `run_dir` is derived from the run file's path; write it only to override that.
-5. **Naming.** One folder per topic. Benchmark run files are `<models>_<characteristic>.yaml` (e.g. `gemini_agentonly`, `local_agentonly`); a review's run file is `run.yaml`.
+5. **Naming.** One folder per topic. Benchmark run files are `<version or models>_<people>.yaml` (e.g. `v4_agentonly`, `v4_humanloop`, `local_agentonly`); a review's run file is `run.yaml`.
 6. **Settings that define a review are fixed once it has started.** The topic (question, eligibility, screening rules, records, extraction fields, risk-of-bias tool and domains) and `pipeline.human_mode`, `max_records`, `screen_sample_seed` and `fulltext_unclear` are recorded, and so are each stage's model cells (writer and verifier, model and effort) once that stage has started, in the run's `store.json` when it first saves. If any of them is edited afterwards, by the web interface, a text editor or a changed include, the run stops before any LLM call and shows what changed. Then: set them back; make a new run file for the new design (its own `runs/` folder); or accept the change on purpose with `sragent accept-config --config <run file> --reason "..."` (or Accept in the web interface). An accepted change is written to `provenance.jsonl` and shown in the report (Appendix D) and in every evaluation of the run. Budget, contact email, the models of stages not yet started, the `feedback` cells, `feedback.*` and `eval.*` (with `eval.models`) can change at any time. A run folder made by an older version of SRAgent is not read; run the review again in a new run folder.
 7. **No keys in configs.** API keys live in `api_env.yaml` (project root, git-ignored) or environment variables.
 

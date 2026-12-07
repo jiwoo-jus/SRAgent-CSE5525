@@ -33,12 +33,12 @@ configs/review/       topics WITHOUT a known answer: real reviews (copy review/_
 
 A run file's path is its name: `configs/<kind>/<topic>/<run>.yaml` writes to `runs/<kind>/<topic>/<run>/`. It chooses its models by name (the agent, the evaluation judges, and optionally a model per stage); their provider and price come from the catalog. `sragent runs` lists every run file and the state of its outputs.
 
-The benchmark topic is the pharmacokinetics of emicizumab in humans, with the known answer of the SYNERGY review `Donners_2021` (15 included studies). Known answers are kept out of the agent's store.
+The benchmark has five topics, each a published review from the SYNERGY dataset with its known answer: `emicizumab_pk` (Donners 2021), `bpd_psychotherapy` (Oud 2018), `biosimilar_retransition` (Meijboom 2021), `mas_still_therapy` (Bindoli 2024, the MAS part) and `selenium_rodents` (Ferreira 2022). Known answers are kept out of the agent's store.
 
 | Run file | Models · records · people |
 |---|---|
-| `benchmark/emicizumab_pk/gemini_agentonly.yaml` | `gemini` provider · all · agent only (the main results) |
-| `benchmark/emicizumab_pk/check31_humanloop.yaml` | one low-cost model · all · human in the loop (the end-to-end check of the latest changes) |
+| `benchmark/<topic>/v4_agentonly.yaml` | Sonnet writer (medium; high for protocol, search, extraction, synthesis), GPT verifier · all · agent only (evaluation condition 1) |
+| `benchmark/<topic>/v4_humanloop.yaml` | the same · all · human in the loop (evaluation condition 2) |
 | `review/_template/run.yaml` | `gemini` provider · all · human in the loop (template) |
 
 Details and how to write a config: `configs/README.md`; every setting with its default and meaning is in its **Keys** tables, generated from one list (`sragent/settings.py`). The settings that shape a review most: `budget` (a total and a limit per stage), `human_mode`, `fulltext_unclear`, `verify_screening` (`off` < `pending` < `conflict` < `full_text` < `all`: which screening decisions a second agent reads), `verify_rob`, `reassess_excluded`, `confirm_search`, `wait_for_pdfs`, `citation_chasing`, `stage_audits`, `batch_stages` and `skip_stages`. Each can be changed in the web interface (Settings → Run settings; a setting fixed once the review has started is locked there).
@@ -68,14 +68,14 @@ On a remote machine add `--no-browser --port <free port>` and forward that port 
 From the command line (the benchmark):
 
 ```
-sragent run --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml --plan-only
-# edit runs/benchmark/emicizumab_pk/gemini_agentonly/protocol.yaml if needed
-sragent run --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml
-sragent status --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml
-sragent eval --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml --suite all     # benchmark topics only
+sragent run --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml --plan-only
+# edit runs/benchmark/emicizumab_pk/v4_agentonly/protocol.yaml if needed
+sragent run --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml
+sragent status --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml
+sragent eval --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml --suite all     # benchmark topics only
 ```
 
-Use `--until STAGE` to stop early. Every change to a review is an operation: `sragent op --list` shows them, `sragent op NAME --config C --args JSON` runs one. Other commands: `runs` (every run file and its state), `accept-config` (continue a review whose fixed settings were edited; recorded), `rescreen` (re-derive decisions after editing the protocol, no LLM calls), `pdfs` (list the PDFs wanted and the files added; added files are read at full-text screening), `sync`, `feedback`, `rerun`, `propagate`, `accept`, `reject`, `revalidate-terms`, `verify-screening`, `verify-rob`, `reassess-rob` (second readings and redrafts for a review made before a setting changed), `settings --readme` (rewrite the key tables of configs/README.md), `fetch-files` (keep the agent-fetched full texts as files), `eval-audit`, `eval-summary` (one comparable results row per evaluation run, `docs/RESULTS.md`), `local-endpoints`, and `data --synergy KEY`. See GUIDE.md section 7.
+Use `--until STAGE` to stop early. Every change to a review is an operation: `sragent op --list` shows them, `sragent op NAME --config C --args JSON` runs one. Other commands: `runs` (every run file and its state), `accept-config` (continue a review whose fixed settings were edited; recorded), `rescreen` (re-derive decisions after editing the protocol, no LLM calls), `pdfs` (list the PDFs wanted and the files added; added files are read at full-text screening), `sync`, `feedback`, `rerun`, `propagate`, `accept`, `reject`, `revalidate-terms`, `verify-screening`, `verify-rob`, `reassess-rob` (second readings and redrafts for a review made before a setting changed), `settings --readme` (rewrite the key tables of configs/README.md), `fetch-files` (keep the agent-fetched full texts as files), `eval-audit` (one person's filled audit sheet), `eval-reading` (the reading study's answer sheets), `eval-summary` (one comparable results row per evaluation run, `docs/RESULTS.md`), `local-endpoints`, and `data --synergy KEY`. See GUIDE.md section 7.
 
 Outputs go to the run's folder under `runs/`: `protocol.yaml`, `store.json` and `store_changelog.jsonl` (decisions, evidence, history), `report.md` and `report_evidence.html` (a large report keeps the main text in that file and puts Appendix A and C on pages in `report_parts/`), `meta/` (the pooled analysis: `summary.md`, `effects.csv`, `results.json`, a forest plot per pooled group) and `meta_rows.csv` (every extracted result row, for R), `manuscript.html` (the report for readers, when there is a report plan), `usage.jsonl` and `cost.json` (API usage and cost; every call names its stage, role and prompt template), `budget_stop.json` (the limit a stopped job reached), `fulltext/needed_pdfs.csv` (papers whose full-text review is blocked; put `<rid>.pdf` in `fulltext/`), and `fulltext/auto/` (the texts, and PDFs where the source allows, that the agent fetched itself). Caches are in `.cache/`. Outputs, caches, and credentials are ignored by Git.
 
@@ -84,7 +84,7 @@ Outputs go to the run's folder under `runs/`: `protocol.yaml`, `store.json` and 
 The same pipeline runs on your own vLLM servers.
 
 ```
-sragent local-endpoints --config configs/benchmark/emicizumab_pk/gemini_agentonly.yaml --probe
+sragent local-endpoints --config configs/benchmark/emicizumab_pk/v4_agentonly.yaml --probe
 ```
 
 `local-endpoints` takes any run file. To run on local servers, copy a run file and write `models: {default: {writer: {provider: local, model: auto}}}` and `llm_defaults: {concurrency: <servers x slots>}` in it; for Qwen3 add `extra_body: {chat_template_kwargs: {enable_thinking: false}}` to that cell. A cell on an API model (`models.<stage>.<role>`) does not inherit these local-only options.

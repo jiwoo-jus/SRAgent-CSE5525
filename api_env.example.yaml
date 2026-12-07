@@ -2,5 +2,6 @@
 openai_api_key: ""
 gemini_api_key: ""
 anthropic_api_key: ""   # Claude models (configs/models.yaml); claude_api_key is also accepted
+contact_email: ""       # sent to NCBI, Unpaywall and OpenAlex; without it Unpaywall finds no open-access full texts
 # Optional: only needed if the local server requires an API key.
 local_api_key: ""

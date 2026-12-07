@@ -19,6 +19,10 @@ Suites
   judge        judge validation: known-answer controls, second judge, human audit sheet (prepared only)
   all          all of the above in this order
   claim2_rescore  re-score a previous run's Claim 2 against THAT run's R0 (needs --from-run)
+
+After a run, people's work is added to it: `sragent eval-audit` (one filled audit sheet per person, compared with
+the judges and with each other) and `sragent eval-reading` (the reading study's answer sheets, scored like the
+simulated reviewer).
 """
 from __future__ import annotations
 
@@ -392,15 +396,47 @@ def summary_markdown(rows: list[dict], header: bool = True) -> str:
     return "\n".join(lines)
 
 
-def import_audit(ctx: Ctx, run_id: str, sheet: str) -> dict:
+def import_audit(ctx: Ctx, run_id: str, sheet: str, labeller: str | None = None) -> dict:
+    """Add one person's filled audit sheet to the run. Each labeller is kept apart (a sheet imported again under the
+    same name replaces theirs), and the people who labelled the same sheet are compared with each other."""
     out = ctx.run_dir / "eval" / "runs" / run_id
     R = json.loads((out / "results.json").read_text())
-    res = judge_validation.import_audit(sheet)
-    R["results"].setdefault("judge_validation", {}).setdefault("human_audit", {}).update(res)
-    R["results"]["judge_validation"]["human_audit"]["imported_from"] = str(sheet)
+    ha = R["results"].setdefault("judge_validation", {}).setdefault("human_audit", {})
+    name = labeller or Path(sheet).stem
+    ha.setdefault("labellers", {})[name] = judge_validation.read_audit(sheet)
+    ha.update(judge_validation.combine_audits(ha["labellers"]))
     save(out, "results", R)
     (out / "EVAL_REPORT.md").write_text(render(R))
-    return res
+    res = {k: v for k, v in ha["labellers"][name].items() if k != "labels"}
+    return {"labeller": name, **res, "audit": {k: ha[k] for k in ("status", "n_labellers", "between_people")}}
+
+
+def import_reading_study(ctx: Ctx, run_id: str, sheets: list[str]) -> dict:
+    """Score the reading study's answer sheets (one per session) against this run's Claim 1 sets, with the run's
+    judge. Calls the judge: a few cents per session, added to this run's cost."""
+    import dataclasses
+    from . import reading_study
+    out = ctx.run_dir / "eval" / "runs" / run_id
+    R = json.loads((out / "results.json").read_text())
+    c1 = R["results"].get("claim1") or {}
+    if not c1.get("sets"):
+        raise ValueError(f"evaluation run {run_id} has no Claim 1 sets; score the sheets against the run that made them")
+    sessions = [reading_study.read_sheet(f) for f in sheets]        # every sheet is checked before any judge call
+    st = ReviewStore.load(out / "stagewise" / "store.json")
+    st.run_dir = out / "stagewise"
+    ectx = eval_context(ctx, out, allow_cache=False)
+    sctx = dataclasses.replace(ectx, store=st, run_dir=out / "stagewise")
+    ectx.log(f"[eval {run_id}] === claim1_human ===")
+    res = reading_study.score_sessions(sctx, Judge(ectx, out, "judge"), {s["set"]: s["planted"] for s in c1["sets"]},
+                                       sessions, prev=R["results"].get("claim1_human"))
+    R["results"]["claim1_human"] = res
+    c1.setdefault("human_materials", {})["status"] = "used"
+    R["cost"].update(usage_totals(out))
+    save(out, "results", R)
+    (out / "EVAL_REPORT.md").write_text(render(R))
+    return {"sessions": [{k: s[k] for k in ("participant", "set", "version", "minutes", "n_flags", "recall",
+                                            "repair_rate", "precision_est")} for s in res["sessions"]],
+            "aggregate": res["aggregate"], "cost_usd": R["cost"]["this_run_usd"]}
 
 
 # ------------------------------------------------------------------ report (rendered from results.json only)
@@ -515,6 +551,16 @@ def render(R: dict) -> str:
                 L.append(_paired_line(f"Detection: {t}", pp))
             L += ["", f"Observation-level McNemar (reference only; repeats are not independent): {p['observation_level_mcnemar_reference_only']}"]
         L += ["", f"Human study materials: {c1['human_materials']['status']} (`{c1['human_materials']['dir']}`)", ""]
+    ch = X.get("claim1_human")
+    if ch and ch.get("aggregate"):
+        L += ["## Claim 1 with people: the reading study", "",
+              f"Scoring: {ch['scoring']}. {ch['note']}", "",
+              "| Version | Sessions | Participants | Errors planted | Detected | Repaired | Recall by type | Precision (est.) | Minutes per resolved error |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        for v, a in ch["aggregate"].items():
+            L.append(f"| {v} | {a['sessions']} | {', '.join(a['participants'])} | {a['planted']} | {a['identified']} ({a['recall']}) | "
+                     f"{a['repaired']} ({a['repair_rate']}) | {a['recall_by_type']} | {a['precision_est_mean']} | {_f(a['minutes_per_resolved_error'])} |")
+        L += ["", f"By participant: {ch['by_participant']}", ""]
     c2 = X.get("claim2")
     if c2 and c2.get("aggregate"):
         d = c2.get("design", {})
@@ -552,8 +598,17 @@ def render(R: dict) -> str:
               f"(95% CI {jv['known_answer_controls']['accuracy_95ci']})",
               f"- Second judge ({jv['inter_judge']['judge2']}): raw agreement {jv['inter_judge']['raw_agreement']}, "
               f"kappa {jv['inter_judge']['kappa_overall']}, n {jv['inter_judge']['n']}",
-              f"- **Human audit: {ha.get('status')}** ({ha.get('n_reviewed', 0)}/{ha.get('n_items')} items labelled) `{ha.get('file')}`"
-              + ("" if ha.get("status") == "reviewed" else ". Not counted as done until a person labels every item and it is imported."), ""]
+              f"- **Human audit: {ha.get('status')}** ({ha.get('n_reviewed', 0)}/{ha.get('n_items')} items labelled by "
+              f"{ha.get('n_labellers', 0)} people) `{ha.get('file')}`"
+              + ("" if ha.get("status") == "reviewed" else ". Not counted as done until a person labels every item and it is imported.")]
+        for name, lb in (ha.get("labellers") or {}).items():
+            L.append(f"  - {name}: {lb['status']} ({lb['n_reviewed']}/{lb['n_items']}); agrees with judge 1 "
+                     f"{_f(lb['vs_judge1']['agreement'])} (kappa {_f(lb['vs_judge1']['kappa'])}), judge 2 "
+                     f"{_f(lb['vs_judge2']['agreement'])} (kappa {_f(lb['vs_judge2']['kappa'])})"
+                     + (f"; {len(lb['invalid'])} labels not counted (not one of the kind's words)" if lb["invalid"] else ""))
+        for pair, a in (ha.get("between_people") or {}).items():
+            L.append(f"  - Between people, {pair}: agreement {_f(a['agreement'])}, kappa {_f(a['kappa'])}, n {a['n']}")
+        L.append("")
     c = R["cost"]
     L += ["## Cost of this run", "", f"- Actual: ${c.get('this_run_usd')} · {c.get('api_calls')} API calls, {c.get('cache_hits')} cache hits",
           f"- By suite, all attempts: {c.get('by_suite_all_attempts', c.get('by_suite'))}",

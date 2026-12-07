@@ -18,15 +18,16 @@ The work not done yet, in the order planned (2026-12-06). How the pipeline works
 
 ## 2. Evaluation on the current code (paid)
 
-- Run `sragent eval --suite all` on the benchmark at development sizes (about $10 at the October prices), then at
+- Run the v4 pairs (agent-only and human-in-the-loop) on the five benchmark topics and `sragent eval --suite all` on
+  each at development sizes (about $110–170 for all five topics, both conditions), then at
   paper sizes: more Claim 1 sets and repeats, more Claim 2 cases per type, a final seed apart from the development
   one.
 - Evaluate the human-in-the-loop condition as well as agent-only.
 - Have a person fill in the judge audit sheet.
 - Add a scope check for statements that drop a population or regimen qualifier (overgeneralisation was found in
   neither Claim 1 condition).
-- Then replace GUIDE section 11, `docs/RESULTS.md` and the README's benchmark rows with the new results, and remove
-  the run files and results of the earlier code (`recommended_v3_agentonly`, `gemini_agentonly`).
+- Then replace GUIDE section 11 and `docs/RESULTS.md` with the new results. The earlier code's run files are removed
+  and their run folders archived outside the repository (2026-12-07).
 
 ## 3. Providers not yet run on their services (cents)
 

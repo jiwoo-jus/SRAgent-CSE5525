@@ -2,7 +2,7 @@
 and correct review errors better than a final report alone.
 
 Following the advisor's suggestion, the primary signal comes from an LLM reviewer + LLM judge;
-human sessions are optional (materials are exported for a light human study).
+human sessions are scored the same way when run (materials are exported for a light human study; reading_study.py).
 
 Design
   * Two error sets (A, B), each planting one error of each type + extra extraction errors into a
@@ -285,7 +285,7 @@ def paired_analysis(results: dict) -> dict:
 
 
 def export_human_materials(cctx: Ctx, out_dir, set_id: str):
-    """Optional light human study: the two interfaces of the same corrupted review, per set."""
+    """The light human study: the two interfaces of the same corrupted review, per set (scored by reading_study)."""
     d = out_dir / "claim1_human_materials"
     d.mkdir(parents=True, exist_ok=True)
     (d / f"set_{set_id}_report_only.md").write_text(report.report_markdown(cctx))
@@ -293,6 +293,7 @@ def export_human_materials(cctx: Ctx, out_dir, set_id: str):
     (d / "README.txt").write_text(
         "Each set has a report-only and an evidence-linked version of the same corrupted review.\n"
         "Give each participant set A in one condition and set B in the other (counterbalance the order),\n"
-        "with a fixed time budget, plus access to the source papers. Collect flags as\n"
-        "{location, error_type, description, proposed_correction} so they can be scored with the same judge.\n"
+        "with a fixed time budget, plus access to the source papers. Each session's answers go in one CSV:\n"
+        "participant,set,version,session_start,session_end,time_found,location,error_type,description,proposed_correction\n"
+        "Score them with: sragent eval-reading --config <run file> --run <run id> --file <sheet> [--file ...]\n"
         "The answer key is claim1.json -> sets[*].planted. Never show it to participants.\n")
