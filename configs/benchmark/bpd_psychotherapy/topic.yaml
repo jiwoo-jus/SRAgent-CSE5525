@@ -1,0 +1,37 @@
+# BENCHMARK topic: specialized psychotherapies for adults with borderline personality disorder. It has a known
+# answer, so runs can be scored with `sragent eval` and sampled with pipeline.max_records.
+# Known answer (gold standard): SYNERGY "Oud_2018" (Oud et al., Aust N Z J Psychiatry 2018;
+# doi:10.1177/0004867418791257): 890 records, all 20 included randomised trials.
+topic:
+  key: bpd_psychotherapy
+  question: >-
+    In adults with borderline personality disorder, are specialized psychotherapies (dialectical behaviour
+    therapy, mentalization-based treatment, transference-focused psychotherapy, schema therapy) more effective
+    than non-specialized treatment or other active treatments on borderline severity, self-injury, suicidality
+    and related outcomes?
+  # Eligibility text published by the original review (the seed for the protocol).
+  seed_eligibility: >-
+    We included RCTs on four specialized psychotherapies (DBT, MBT, TFP and ST) for adults (18 years and older)
+    with BPD, which included an individual psychotherapy component and had a duration of 16 weeks or more.
+    Eligible comparison groups were other protocolized and specialized psychotherapies, or control groups, for
+    example, treatment as usual (TAU), waiting list, attention control or community treatment by experts (CTBE).
+    Studies were excluded with an arbitrary cut-off of <66% of the participants having BPD, unless disaggregated
+    data were provided. Also, studies were excluded that tested incomplete versions of specialized treatment, for
+    example, studies that investigated only skills training instead of the full DBT program.
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
+  records:
+    source: synergy
+    synergy_key: Oud_2018
+    data_dir: data
+    pubmed_retmax: 1000
+    maxdate: "2017/11/30"    # the original search: inception to November 2017
+  extraction_fields:
+    - {name: study_design, description: "Design (randomised trial, parallel or other), setting, country, treatment duration and follow-up."}
+    - {name: population, description: "Participants: BPD diagnosis and how it was made, share with BPD, age, sex, key comorbidity (e.g. self-harm, substance use)."}
+    - {name: sample_size, description: "Number randomised in each arm, and number analysed."}
+    - {name: condition, kind: disease, description: "Condition studied (e.g. borderline personality disorder). The disease name only."}
+    - {name: intervention, description: "Specialized psychotherapy (DBT, MBT, TFP or ST): format (individual, group), sessions per week, total duration."}
+    - {name: comparator, description: "Comparator: treatment as usual, community treatment by experts, waiting list, or another psychotherapy (name it)."}
+    - {name: bpd_severity, description: "Borderline severity at the end of treatment: the measure, and the results by arm with numbers (means, SDs, effect sizes)."}
+    - {name: self_harm_suicidality, description: "Self-injury, suicide attempts or suicidal ideation by arm, with numbers and the measure; NR if not reported."}
+    - {name: other_outcomes, description: "Depression, general functioning, quality of life and treatment dropout by arm, with numbers."}

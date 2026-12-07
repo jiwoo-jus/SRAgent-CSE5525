@@ -4,7 +4,7 @@ Error types (proposal: "incorrect eligibility decisions, inaccurate extracted fi
 unsupported risk-of-bias judgments, and overgeneralized synthesis statements"):
 
   extraction   a number in an extracted value is altered (quote left untouched)
-  eligibility  an included study is marked excluded on criterion I3 (quote left untouched)
+  eligibility  an included study is marked excluded on an inclusion criterion it meets (quote left untouched)
   rob          a 'low' domain judgment becomes 'high' with the original rationale/quote
   synthesis    a statement is rewritten (LLM) to drop a population/regimen qualifier
 
@@ -21,7 +21,12 @@ from ..context import Ctx
 from ..stages import screening
 
 NUM = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w])")
-NUMERIC_FIELDS = ["sample_size", "pk_results", "efficacy_safety", "exposure_response", "intervention"]
+
+
+def topic_fields(ctx: Ctx, drugs: bool = True) -> list[str]:
+    """The topic's extraction fields in its order; without drugs: leaving out the regimen fields (kind drug), whose
+    numbers are the same across studies by design."""
+    return [f["name"] for f in ctx.topic.get("extraction_fields") or [] if drugs or f.get("kind") != "drug"]
 
 
 def alter_number(value: str, rnd: random.Random) -> str | None:
@@ -44,7 +49,8 @@ def inject_extraction(ctx: Ctx, rid: str, rnd: random.Random, used_fields=()) ->
     n = ctx.store.get(f"ext:{rid}")
     if not n:
         return None
-    for f in rnd.sample(NUMERIC_FIELDS, len(NUMERIC_FIELDS)):
+    fields = topic_fields(ctx)
+    for f in rnd.sample(fields, len(fields)):
         if f in used_fields or f not in n["data"]["fields"]:
             continue
         v = n["data"]["fields"][f]

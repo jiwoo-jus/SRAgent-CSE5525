@@ -1,0 +1,39 @@
+# BENCHMARK topic: selenium supplementation and glycaemic control in healthy rodents (animal studies). It has a
+# known answer, so runs can be scored with `sragent eval` and sampled with pipeline.max_records.
+# Known answer (gold standard): SYNERGY "Ferreira_2022" (Ferreira et al., Br J Nutr 2022;
+# doi:10.1017/s0007114522003506): 776 records, all 13 included studies.
+topic:
+  key: selenium_rodents
+  question: >-
+    In healthy rodents, what are the effects of selenium supplementation (any compound, dose and route) compared
+    with a standard diet without supplementation on fasting glucose, other glycaemic control markers and selenium
+    biomarkers?
+  seed_eligibility: >-
+    All experimental studies with a control group, randomized or non-randomized, will be included. Case reports,
+    reviews, dissertations, theses, letters, and editorials will be excluded, as well as in vitro, in silico, ex
+    vivo, and before-after studies without a control group. Studies with experimental animal models of class
+    Mammalia, order Rodentia, comprising healthy individuals of both sexes subjected to Se supplementation will be
+    included. Studies with animal models of other designations and/or with induced diseases or clinical
+    conditions of any nature will be excluded, and so will be non-experimental models (wild or pet animals),
+    pregnant, weaned, and pubescent animal models. All forms of supplemented Se will be considered, including
+    organic, inorganic, and synthetic compounds, selenium-enriched yeasts, zerovalent Se nanoparticles, and
+    selenized polysaccharides, at all dosages and administration routes. Rodents subjected to Se supplementation
+    combined with other micronutrients (vitamins or minerals) will be excluded. Controls are healthy rodents of
+    both sexes on basal or standard laboratory diets without selenium supplementation. The fasting plasma glucose
+    concentration is the primary outcome; secondary outcomes include other glycaemic markers and Se biomarkers.
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
+  records:
+    source: synergy
+    synergy_key: Ferreira_2022
+    data_dir: data
+    pubmed_retmax: 1000
+    maxdate: "2022/05/31"    # the original search: articles published up to May 2022
+  extraction_fields:
+    - {name: study_design, description: "Design (randomised or non-randomised controlled experiment), groups, duration of supplementation."}
+    - {name: population, description: "Animals: species and strain, sex, age or weight at start, health status, number per group."}
+    - {name: sample_size, description: "Number of animals in each supplemented and control group."}
+    - {name: intervention, kind: drug, description: "Selenium compound (e.g. sodium selenite, selenium nanoparticles), dose (e.g. ug/kg/day), route and duration."}
+    - {name: comparator, description: "Control group diet (basal or standard laboratory diet) and any vehicle."}
+    - {name: fasting_glucose, description: "Fasting blood or plasma glucose by group at the end of supplementation, with units, means and SDs."}
+    - {name: other_glycaemic_markers, description: "Insulin, HOMA-IR, glucose tolerance or HbA1c by group, with numbers and units; NR if not reported."}
+    - {name: selenium_biomarkers, description: "Selenium status markers (e.g. glutathione peroxidase activity, tissue or plasma selenium) by group, with numbers and units."}

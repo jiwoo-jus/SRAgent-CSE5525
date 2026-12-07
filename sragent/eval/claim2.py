@@ -48,7 +48,7 @@ from .. import feedback, prompts
 from ..context import Ctx
 from ..stages import extraction
 from .common import Judge, save, short, wilson
-from .inject import NUM, alter_number
+from .inject import NUM, alter_number, topic_fields
 from .. import selection
 
 
@@ -95,24 +95,21 @@ def build_A(ctx: Ctx, rnd: random.Random, rid: str) -> dict | None:
         others = " ".join(str(st.get(f"ext:{o}")["data"]["fields"].get(field, {}).get("value", ""))
                           for o in st.included_ids() if o != rid and st.get(f"ext:{o}"))
         return not re.search(r"(?<![\w.])" + re.escape(num) + r"(?![\w])", others)
-    best = None
-    # regimen numbers (intervention: 3 mg/kg weekly) are the same across studies by design and never qualify;
-    # results, sample sizes and outcomes do. Specific numbers (decimals, >= 10) first.
-    for f in ("pk_results", "sample_size", "efficacy_safety", "exposure_response"):
+    # regimen numbers (a drug field: 3 mg/kg weekly) are the same across studies by design and never qualify;
+    # results, sample sizes and outcomes do. Across the topic's other fields the most specific number wins
+    # (decimals and numbers >= 10 first), then the field listed first.
+    found = []
+    for i, f in enumerate(topic_fields(ctx, drugs=False)):
         v = n["data"]["fields"].get(f, {}).get("value", "NR")
         if v.upper().startswith("NR"):
             continue
-        shared = [m.group(1) for m in NUM.finditer(v)
+        found += [(("." not in m.group(1) and float(m.group(1)) < 10, len(m.group(1)) < 2, i), f, v, m.group(1))
+                  for m in NUM.finditer(v)
                   if re.search(r"(?<![\w.])" + re.escape(m.group(1)) + r"(?![\w])", stmts)
                   and not (m.group(1).isdigit() and int(m.group(1)) < 4) and own(m.group(1), f)]
-        shared.sort(key=lambda x: ("." not in x and float(x) < 10, len(x) < 2))
-        if shared:
-            best = (f, v, shared)
-            break
-    if not best:
+    if not found:
         return None
-    f, v, shared = best
-    num = shared[0]
+    _, f, v, num = min(found, key=lambda x: x[0])
     new_num = alter_number(num, rnd)
     if not new_num:
         return None
@@ -139,8 +136,9 @@ def build_B(ctx: Ctx, rid: str) -> dict | None:
         return None
     _propagate_into_synthesis(c, f"screen:{rid}", {"included": True, "study": rid}, {"included": False, "study": rid}, rid)
     return {"type": "B_eligibility_fix", "rid": rid, "target": f"screen:{rid}", "R1": c.store,
-            "error": f"Study {rid} is eligible (meets I1-I3) but was excluded; its data were removed from the synthesis.",
-            "feedback": f"Study {rid} should not have been excluded: it reports original emicizumab PK data in humans. "
+            "error": f"Study {rid} is eligible (it meets every criterion) but was excluded; its data were removed from "
+                     f"the synthesis.",
+            "feedback": f"Study {rid} should not have been excluded: it meets this review's eligibility criteria. "
                         f"Please reconsider its eligibility."}
 
 

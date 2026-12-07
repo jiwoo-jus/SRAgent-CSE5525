@@ -577,8 +577,8 @@ Following the advisor, every claim is turned into hypotheses about LLM behaviour
 
 The four error types named in the proposal, each with a known correction.
 
-* **extraction**: a number in an extracted value is altered; its cited sentences are untouched, so the value no longer matches its own evidence.
-* **eligibility**: an included study is marked excluded on I3; its extraction and RoB become inactive.
+* **extraction**: a number in an extracted value (any field of the topic) is altered; its cited sentences are untouched, so the value no longer matches its own evidence.
+* **eligibility**: an included study is marked excluded on an inclusion criterion it meets (a whole any_of group when needed, 4a0); its extraction and RoB become inactive.
 * **risk_of_bias**: a `low` domain becomes `high` while keeping the original rationale and evidence.
 * **synthesis**: the LLM rewrites a statement to drop one population or regimen qualifier (overgeneralisation).
 

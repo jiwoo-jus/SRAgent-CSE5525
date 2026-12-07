@@ -1,0 +1,39 @@
+# BENCHMARK topic: efficacy and safety of treatments for macrophage activation syndrome in Still's disease. It has
+# a known answer, so runs can be scored with `sragent eval` and sampled with pipeline.max_records.
+# Known answer (gold standard): SYNERGY "Bindoli_2024b", the MAS part of Bindoli et al., Ann Rheum Dis 2024
+# (doi:10.1136/ard-2024-225854): 613 records with a PubMed or Crossref entry, 11 of the 12 included studies. The paper publishes one
+# eligibility text for Still's disease and MAS together; the seed below is that text with MAS as the population.
+topic:
+  key: mas_still_therapy
+  question: >-
+    In patients with Still's disease (systemic juvenile idiopathic arthritis or adult-onset Still's disease) who
+    develop macrophage activation syndrome, what are the efficacy and safety of pharmacological treatments
+    (glucocorticoids, ciclosporin, IL-1 and IL-6 inhibitors, emapalumab, JAK inhibitors, etoposide and others)?
+  seed_eligibility: >-
+    Population: patients with Still's disease (sJIA or AOSD) and macrophage activation syndrome (MAS).
+    Designs: randomised controlled trials, controlled clinical trials, prospective or retrospective longitudinal
+    observational studies, and systematic reviews. Interventions considered were: (1) GCs (prednisone,
+    methylprednisolone and dexamethasone); (2) NSAIDs; (3) csDMARDs: MTX, CsA, leflunomide, azathioprine,
+    sulfasalazine and hydroxychloroquine; (4) bDMARDs: anakinra, canakinumab, rilonacept, tocilizumab,
+    sarilumab, siltuximab, etanercept, adalimumab, infliximab, secukinumab, ixekizumab, certolizumab pegol and
+    golimumab; (5) JAK inhibitors: ruxolitinib, tofacitinib, baricitinib, filgotinib and upadacitinib;
+    (6) intravenous immunoglobulins; (7) colchicine; (8) thalidomide; (9) IL-18 binding protein
+    (tadekinig-alpha); (10) emapalumab; and (11) etoposide (VP-16). All doses, formulations, regimens, durations
+    and combinations were evaluated. Comparators were any other active drug or placebo. The outcomes of interest
+    were all relevant efficacy and safety information.
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, off_topic_no_abstract]   # systematic reviews are eligible
+  records:
+    source: synergy
+    synergy_key: Bindoli_2024b
+    data_dir: data
+    pubmed_retmax: 1000
+    maxdate: "2023/12/31"    # the paper gives no search date; its newest screened records are from 2023
+  extraction_fields:
+    - {name: study_design, description: "Design (randomised or controlled trial, prospective or retrospective cohort, case series, systematic review), setting, country, follow-up."}
+    - {name: population, description: "Patients: sJIA or AOSD, age, MAS criteria used, how many had MAS, MAS at onset or during treatment."}
+    - {name: sample_size, description: "Number of patients (or MAS episodes) treated with each drug."}
+    - {name: condition, kind: disease, description: "Diseases studied (e.g. macrophage activation syndrome, systemic juvenile idiopathic arthritis). Disease names only."}
+    - {name: intervention, kind: drug, description: "Drug(s) for MAS: name, dose, route, duration, and background glucocorticoids."}
+    - {name: comparator, kind: drug, description: "Comparator drug or placebo, or none."}
+    - {name: efficacy, description: "Response to treatment: complete or partial response, remission, time to response, relapse, with numbers and the definition used."}
+    - {name: safety, description: "Adverse events, serious infections and deaths during treatment, with numbers."}

@@ -1,0 +1,34 @@
+# BENCHMARK topic: patients transitioning back from a biosimilar TNF-alpha inhibitor to its originator. It has a
+# known answer, so runs can be scored with `sragent eval` and sampled with pipeline.max_records.
+# Known answer (gold standard): SYNERGY "Meijboom_2021" (Meijboom et al., BioDrugs 2022;
+# doi:10.1007/s40259-021-00508-4): 829 records with a PubMed or Crossref entry, 33 of the 37 included studies.
+topic:
+  key: biosimilar_retransition
+  question: >-
+    Among patients transitioned from an originator TNF-alpha inhibitor (infliximab, etanercept, adalimumab) to its
+    biosimilar, how many transition back to the originator, and which patient, disease, treatment and
+    implementation factors are associated with transitioning back?
+  seed_eligibility: >-
+    Only original research articles were included. Congress abstracts, reviews, editorials, and other opinion
+    articles were excluded. Articles were included if they met the following criteria: (1) study involved
+    transitioning from a TNFα inhibitor (including etanercept, infliximab, and adalimumab) originator to a
+    biosimilar, (2) the number of patients who retransitioned was reported or could be calculated, (3) the
+    article was an original research article published in a peer-reviewed journal, (4) the article included
+    baseline characteristics of the patients who transitioned, (5) the article was written in English, and
+    (6) the full-text version of the article could be obtained.
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
+  records:
+    source: synergy
+    synergy_key: Meijboom_2021
+    data_dir: data
+    pubmed_retmax: 1500
+    maxdate: "2021/03/31"    # the original search: until March 2021
+  extraction_fields:
+    - {name: study_design, description: "Design (randomised trial, prospective or retrospective cohort), setting, country, follow-up after the transition."}
+    - {name: population, description: "Patients who transitioned: indication (e.g. rheumatoid arthritis, IBD, psoriasis), age, sex, disease duration, prior treatment."}
+    - {name: sample_size, description: "Number of patients transitioned to the biosimilar."}
+    - {name: condition, kind: disease, description: "Diseases of the patients transitioned. Disease names only."}
+    - {name: drugs, kind: drug, description: "Originator and biosimilar (product names, e.g. infliximab originator to CT-P13), dose and route."}
+    - {name: transition_strategy, description: "How the transition was done: mandatory or voluntary, shared decision making, information given, open or blinded, measures against the nocebo effect."}
+    - {name: retransitioning, description: "Number and percentage of patients who transitioned back to the originator, and over what time."}
+    - {name: reasons_and_factors, description: "Reasons for transitioning back (loss of efficacy, adverse events, subjective complaints) and any factors associated with it, with numbers."}
