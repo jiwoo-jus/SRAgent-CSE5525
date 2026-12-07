@@ -12,12 +12,12 @@ topic:
     The following inclusion criteria were applied: emicizumab studies providing (1) data on humans,
     (2) original PK data or modeled PK data or PK/PD relationships, and (3) access to the abstract
     and the full text in English.
-  screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, review]
   records:
     source: synergy
     synergy_key: Donners_2021
     data_dir: data
-    pubmed_retmax: 500
+    pubmed_retmax: 10000     # PubMed's limit; the retrieved list only measures search recall (screening uses the pool)
     maxdate: "2020/11/13"    # the original search: inception to 28 April 2020, updated 13 November 2020
   extraction_fields:
     - {name: study_design, description: "Design, phase and setting (e.g. phase 1 first-in-human, phase 3 RCT, population PK analysis, real-world cohort, case report)."}

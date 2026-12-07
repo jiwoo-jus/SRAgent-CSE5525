@@ -92,14 +92,17 @@ LAST_SOURCE: dict[str, str] = {}      # pmcid -> "Europe PMC" | "NCBI PMC (Europ
 NCBI_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 
 
-def _efetch_xml(pmcid: str) -> str:
-    """The same JATS article from NCBI's PMC (efetch): the fallback when Europe PMC is down."""
+def _efetch_xml(pmcid: str) -> str | None:
+    """The same JATS article from NCBI's PMC (efetch): the fallback when Europe PMC answers with server errors.
+    None when NCBI does not answer either; "" when it answers without the article's body, as it does for an article
+    whose publisher does not allow its full text in XML (not open access): Europe PMC answers those with a server
+    error too, so that is no outage."""
     from . import pubmed
     try:
         xml = http.get(NCBI_EFETCH, {"db": "pmc", "id": pmcid.replace("PMC", ""), "retmode": "xml", "tool": "sragent",
                                      **getattr(pubmed, "_extra", {})}, as_json=False)
     except RuntimeError:
-        return ""
+        return None
     return xml if xml and "<body" in xml else ""
 
 
@@ -111,8 +114,10 @@ def fulltext(pmcid: str, max_chars: int = 400000) -> str:
         LAST_SOURCE[pmcid] = "Europe PMC"
     except RuntimeError as e:          # Europe PMC unavailable (server errors after retries): try NCBI's copy
         xml = _efetch_xml(pmcid)
-        if not xml:
+        if xml is None:
             raise RuntimeError(f"NCBI efetch gave no article either; {e}") from e
+        if not xml:                    # NCBI answered: no full text in XML for this article (not open access)
+            return ""
         LAST_SOURCE[pmcid] = "NCBI PMC (Europe PMC down)"
     if not xml:
         return ""

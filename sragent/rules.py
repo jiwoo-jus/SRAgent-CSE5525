@@ -31,7 +31,9 @@ _ABSTRACT_TITLE = re.compile(
 _ABSTRACT_CODE = re.compile(r"^\s*(?:[A-Z]{1,5}-?\d{1,4}[A-Z]?)(?:\s*[-:  ]|\s+[A-Z])")  # PSY57 - , PO292 , SAT0048
 _SUPPL_DOI = re.compile(
     r"\.s\d+$|\.v\d+\.s\d+$|suppl|10\.1182/blood\.v\d+\.\d+\.\d+\.\d+$|10\.1182/blood-\d{4}-(?:99-)?\d{5,7}$|"
-    r"-eular\.|-\d{4}-[a-z]{3,}\.\d+$|10\.1016/j\.jval\.|10\.1016/j\.htct\.|10\.1016/j\.gheart\.|annrheumdis-\d{4}-", re.I)
+    r"-eular\.|-\d{4}-[a-z]{3,}\.\d+$|10\.1016/j\.jval\.|10\.1016/j\.htct\.|10\.1016/j\.gheart\.", re.I)
+# Dove Press numbers its ordinary articles 10.2147/<journal>.S<number>, the same shape as a supplement DOI
+_FULL_ARTICLE_DOI = re.compile(r"^10\.2147/", re.I)
 _ERRATUM = re.compile(r"^\s*(correction|erratum|corrigendum|retraction|retracted)\b", re.I)
 
 
@@ -50,7 +52,7 @@ def classify(rec: dict, key_terms: list[str], enabled: list[str]) -> tuple[str, 
             return "conference_abstract", f"Conference / meeting material ({', '.join(sorted(ptypes))}); abstract-only publication."
         if _ABSTRACT_TITLE.search(title) and not abstract:
             return "conference_abstract", "Meeting abstract collection or proceedings (title); no full article."
-        if _SUPPL_DOI.search(doi):  # meeting-abstract DOI formats are abstract-only even when an abstract exists
+        if _SUPPL_DOI.search(doi) and not _FULL_ARTICLE_DOI.search(doi):  # meeting-abstract DOI formats are abstract-only even when an abstract exists
             return "conference_abstract", f"Meeting-abstract supplement (DOI {doi}); abstract-only publication."
         if _ABSTRACT_CODE.match(title) and not abstract and rec.get("source") == "crossref":
             return "conference_abstract", "Coded meeting abstract (e.g. ISPOR / EULAR poster code); abstract-only publication."

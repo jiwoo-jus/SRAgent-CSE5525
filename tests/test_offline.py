@@ -450,6 +450,11 @@ def test_screening_rules():
     assert c(title="Emicizumab Prophylaxis in Hemophilia A with Inhibitors.", pub_types=["Letter", "Comment"]) is None
     assert c(title="A boy with joint pain associated with emicizumab treatment", pub_types=["Case Reports", "Letter"]) is None
     assert c(title="Emicizumab PK", abstract="x", doi="10.1182/blood-2015-06-650226", pub_types=["Journal Article"]) is None
+    # ordinary articles whose DOIs only look like supplements: Dove Press (.S<number>) and Annals of the Rheumatic
+    # Diseases full papers; a real EULAR abstract still is one
+    assert c(title="Emicizumab switching", abstract="x", doi="10.2147/btt.s285610", pub_types=["Journal Article"]) is None
+    assert c(title="Emicizumab switching", abstract="x", doi="10.1136/annrheumdis-2018-213474", pub_types=["Journal Article"]) is None
+    assert c(title="Emicizumab switching", abstract="x", doi="10.1136/annrheumdis-2019-eular.2419") == "conference_abstract"
 
 
 def test_study_pages_edits_reruns_history(tmp_path):
@@ -1898,6 +1903,16 @@ def test_fulltext_falls_back_to_ncbi_when_europe_pmc_is_down(monkeypatch):
     import pytest
     with pytest.raises(RuntimeError, match="NCBI efetch gave no article"):
         europepmc.fulltext("PMC123")
+
+    # an article that is not open access: Europe PMC errs as well, NCBI answers without its body; no text, no outage
+    def closed(url, params=None, **kw):
+        if "europepmc" in url:
+            raise RuntimeError("GET failed 500")
+        return ("<pmc-articleset><article><!--The publisher of this article does not allow downloading of the full "
+                "text in XML form.--><front><article-meta><title-group><article-title>Emicizumab PK</article-title>"
+                "</title-group></article-meta></front></article></pmc-articleset>")
+    monkeypatch.setattr(http, "get", closed)
+    assert europepmc.fulltext("PMC456") == ""
 
 
 def test_reincluded_study_restores_the_statements_that_cited_it(tmp_path):

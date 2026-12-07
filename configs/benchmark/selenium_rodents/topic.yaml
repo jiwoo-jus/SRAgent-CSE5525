@@ -8,6 +8,10 @@ topic:
     In healthy rodents, what are the effects of selenium supplementation (any compound, dose and route) compared
     with a standard diet without supplementation on fasting glucose, other glycaemic control markers and selenium
     biomarkers?
+  # The last sentence of seed_eligibility states how the original review applied its criteria: most of its
+  # included studies are disease-model experiments (e.g. streptozotocin-diabetic rats) with healthy supplemented and
+  # healthy control arms. The paper is not open access and its published criteria text does not say this in so many
+  # words; the sentence was added on 2026-12-07 after the first run excluded 11 of 13 such studies from their abstracts.
   seed_eligibility: >-
     All experimental studies with a control group, randomized or non-randomized, will be included. Case reports,
     reviews, dissertations, theses, letters, and editorials will be excluded, as well as in vitro, in silico, ex
@@ -21,12 +25,14 @@ topic:
     combined with other micronutrients (vitamins or minerals) will be excluded. Controls are healthy rodents of
     both sexes on basal or standard laboratory diets without selenium supplementation. The fasting plasma glucose
     concentration is the primary outcome; secondary outcomes include other glycaemic markers and Se biomarkers.
-  screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
+    A study that also has animals with an induced disease is eligible when it has a group of healthy rodents
+    given selenium and a group of healthy rodents without it; only those two groups are reviewed.
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, review]
   records:
     source: synergy
     synergy_key: Ferreira_2022
     data_dir: data
-    pubmed_retmax: 1000
+    pubmed_retmax: 10000     # PubMed's limit; the retrieved list only measures search recall (screening uses the pool)
     maxdate: "2022/05/31"    # the original search: articles published up to May 2022
   # The original review's tool (Ferreira 2022: SYRCLE); the agent drafts its domains with the protocol.
   rob_tool_name: "SYRCLE's risk of bias tool for animal studies"

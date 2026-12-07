@@ -16,12 +16,12 @@ topic:
     article was an original research article published in a peer-reviewed journal, (4) the article included
     baseline characteristics of the patients who transitioned, (5) the article was written in English, and
     (6) the full-text version of the article could be obtained.
-  screening_rules: [empty_record, conference_abstract, erratum, editorial, review, off_topic_no_abstract]
+  screening_rules: [empty_record, conference_abstract, erratum, editorial, review]
   records:
     source: synergy
     synergy_key: Meijboom_2021
     data_dir: data
-    pubmed_retmax: 1500
+    pubmed_retmax: 10000     # PubMed's limit; the retrieved list only measures search recall (screening uses the pool)
     maxdate: "2021/03/31"    # the original search: until March 2021
   extraction_fields:
     - {name: study_design, description: "Design (randomised trial, prospective or retrospective cohort), setting, country, follow-up after the transition."}

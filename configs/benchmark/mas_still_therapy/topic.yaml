@@ -21,12 +21,12 @@ topic:
     (tadekinig-alpha); (10) emapalumab; and (11) etoposide (VP-16). All doses, formulations, regimens, durations
     and combinations were evaluated. Comparators were any other active drug or placebo. The outcomes of interest
     were all relevant efficacy and safety information.
-  screening_rules: [empty_record, conference_abstract, erratum, editorial, off_topic_no_abstract]   # systematic reviews are eligible
+  screening_rules: [empty_record, conference_abstract, erratum, editorial]   # systematic reviews are eligible
   records:
     source: synergy
     synergy_key: Bindoli_2024b
     data_dir: data
-    pubmed_retmax: 1000
+    pubmed_retmax: 10000     # PubMed's limit; the retrieved list only measures search recall (screening uses the pool)
     maxdate: "2023/12/31"    # the paper gives no search date; its newest screened records are from 2023
   # The original review's tool (Bindoli 2024: Cochrane RoB 2 for trials and observational studies, AMSTAR-2 for
   # systematic reviews); the agent drafts its domains with the protocol.
