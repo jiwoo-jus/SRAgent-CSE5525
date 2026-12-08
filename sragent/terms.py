@@ -27,10 +27,12 @@ OLS = "https://www.ebi.ac.uk/ols4/api"
 
 
 def _n(s: str) -> str:
+    """Normalize a term for case-insensitive alphanumeric comparison."""
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
 
 def _similar(a: str, b: str, cutoff: int = 80) -> bool:
+    """Compare normalized terms using fuzzy matching when available."""
     try:
         from rapidfuzz import fuzz
         return fuzz.token_set_ratio(_n(a), _n(b)) >= cutoff
@@ -39,6 +41,7 @@ def _similar(a: str, b: str, cutoff: int = 80) -> bool:
 
 
 def _safe(fn, *a):
+    """Return a vocabulary lookup error as data so other sources can be checked."""
     try:
         return fn(*a)
     except Exception as e:  # network errors must not kill the pipeline
@@ -47,6 +50,7 @@ def _safe(fn, *a):
 
 # ------------------------------------------------------------------ drugs
 def rxnorm(term: str) -> dict:
+    """Look up a drug in RxNorm, including related ingredient and brand names."""
     d = http.get(f"{RXNAV}/rxcui.json", {"name": term, "search": 2}) or {}
     ids = (d.get("idGroup") or {}).get("rxnormId") or []
     match = "exact" if ids else None
@@ -74,6 +78,7 @@ def rxnorm(term: str) -> dict:
 
 
 def pubchem(term: str) -> dict:
+    """Look up a drug as a PubChem compound or substance."""
     d = http.get(f"{PUBCHEM}/compound/name/{quote(term)}/cids/JSON")
     cids = ((d or {}).get("IdentifierList") or {}).get("CID") or []
     if cids:
@@ -90,6 +95,7 @@ def pubchem(term: str) -> dict:
 
 
 def chembl(term: str) -> dict:
+    """Find an exact or approximate drug name in ChEMBL."""
     d = http.get(f"{CHEMBL}/molecule/search.json", {"q": term, "limit": 5}) or {}
     mols = d.get("molecules") or []
     for m in mols:
@@ -109,6 +115,7 @@ def chembl(term: str) -> dict:
 
 # ------------------------------------------------------------------ diseases
 def mondo(term: str) -> dict:
+    """Find an exact or approximate disease name in MONDO."""
     d = http.get(f"{OLS}/search", {"q": term, "ontology": "mondo", "rows": 8,
                                    "fieldList": "obo_id,label,synonym,description",
                                    "queryFields": "label,synonym"}) or {}
@@ -132,6 +139,7 @@ def mondo(term: str) -> dict:
 # ------------------------------------------------------------------ public API
 @lru_cache(maxsize=4096)
 def validate(term: str, kind: str) -> dict:
+    """Combine vocabulary results into a cached validation and synonym summary."""
     term = (term or "").strip()
     res = {"term": term, "kind": kind, "status": "not_found", "preferred": None, "ids": {},
            "synonyms": [], "sources": {}}

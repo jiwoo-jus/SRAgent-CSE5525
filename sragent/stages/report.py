@@ -50,17 +50,20 @@ def prisma(ctx: Ctx) -> dict:
 
 
 def review_title(p: dict) -> str:
+    """Turn a protocol title into a review title for the report."""
     import re
     t = p.get("title") or "Systematic review"
     return re.sub(r"\s*[:\-]\s*(a\s+)?systematic review protocol\s*$", ": a systematic review", t, flags=re.I)
 
 
 def _crit_lookup(ctx):
+    """Map protocol criterion IDs to their text."""
     p = (ctx.store.get("protocol") or {}).get("data", {})
     return {c["id"]: c["text"] for c in p.get("criteria", [])}
 
 
 def report_markdown(ctx: Ctx) -> str:
+    """Render the review's methods, results, and supporting information as Markdown."""
     st = ctx.store
     p = st.get("protocol")["data"]
     pr = prisma(ctx)
@@ -213,6 +216,7 @@ def evidence_text(ctx: Ctx, max_chars_per_study: int = 0) -> str:
 
 
 def sources_text(ctx: Ctx, rids: list[str] | None = None, max_chars: int = 6000) -> str:
+    """Format capped source texts for the requested or included studies."""
     st = ctx.store
     rids = rids if rids is not None else st.included_ids()
     out = ["## SOURCE PAPERS"]
@@ -351,6 +355,7 @@ def _ev_txt(x: dict) -> str:
 
 
 def _ev_html(x: dict, rid: str | None) -> str:
+    """Render evidence spans, linking them to study source sentences when available."""
     if x.get("spans"):
         out = []
         for s in x["spans"]:
@@ -363,6 +368,7 @@ def _ev_html(x: dict, rid: str | None) -> str:
 
 
 def _source_html(ctx: Ctx, rid: str) -> str:
+    """Render a study's source text as numbered, linkable sentences."""
     from ..evidence import segment
     text, kind = ctx.store.text_of(rid)
     rows, sec = [], None
@@ -395,6 +401,7 @@ def statement_fields(ctx: Ctx) -> tuple[str, ...]:
 
 
 def cited_populations(ctx: Ctx, cites: list[str]) -> str:
+    """Summarize population values for active cited study extractions."""
     out, field = [], population_field(ctx)
     for c in cites:
         n = ctx.store.get(f"ext:{c}")
@@ -404,14 +411,17 @@ def cited_populations(ctx: Ctx, cites: list[str]) -> str:
 
 
 def _e(s) -> str:
+    """Escape a value for HTML, treating None as empty text."""
     return html.escape(str(s if s is not None else ""))
 
 
 def _badge(s) -> str:
+    """Render an escaped status badge."""
     return f'<span class="b {_e(s)}">{_e(str(s).replace("_", " "))}</span>'
 
 
 def _fbbox(nid: str) -> str:
+    """Render controls for commenting on or requesting changes to a node."""
     k = _e(nid)
     return (f'<details class="fb"><summary>Comment or ask the agent</summary><textarea id="fb-{k}" placeholder="Describe the error or '
             f'request"></textarea><button onclick="fb(\'{k}\',true)">Send to the agent</button>'
@@ -503,6 +513,7 @@ def _cite(rids: list[str], num: dict) -> str:
 
 
 def _vancouver(r: dict) -> str:
+    """Format a bibliographic record as an HTML Vancouver-style reference."""
     au = [a.strip() for a in (r.get("authors") or "").split(",") if a.strip()]
     au = ", ".join(au[:6]) + (", et al" if len(au) > 6 else "")
     t = (r.get("title") or "").strip().rstrip(".")
@@ -525,6 +536,7 @@ def _vancouver(r: dict) -> str:
 
 
 def _reason_label(code: str, crit_by_id: dict) -> str:
+    """Describe a rule or criterion used as an exclusion reason."""
     if code.startswith("rule:"):
         return _label(code[5:].rstrip(":")) + " (publication-type rule)"
     c = crit_by_id.get(code)
@@ -578,6 +590,7 @@ def _flow(ctx: Ctx) -> dict:
 
 
 def _prisma_figure(ctx: Ctx, f: dict, crit_by_id: dict, n_fig: int) -> str:
+    """Render the PRISMA selection flow and exclusion counts as HTML."""
     src = (ctx.topic.get("records") or {})
     kind = src.get("source", "pubmed")
     s = (ctx.store.get("search") or {}).get("data", {})
@@ -647,6 +660,7 @@ def _prisma_figure(ctx: Ctx, f: dict, crit_by_id: dict, n_fig: int) -> str:
 
 
 def _table(cap: str, head: list[str], rows: list[list[str]], foot: str = "", tid: str = "", cls: list[str] | None = None) -> str:
+    """Render an HTML table with caption and optional footnote and ID."""
     cls = cls or [""] * len(head)
     th = "".join(f"<th class='{c}'>{h}</th>" for h, c in zip(head, cls))
     tb = "".join("<tr>" + "".join(f"<td class='{c}'>{v}</td>" for v, c in zip(r, cls)) + "</tr>" for r in rows)
@@ -655,6 +669,7 @@ def _table(cap: str, head: list[str], rows: list[list[str]], foot: str = "", tid
 
 
 def report_html(ctx: Ctx) -> str:
+    """Render the evidence-linked review as a self-contained HTML report."""
     import time
     from collections import Counter
     from .. import provenance
@@ -688,6 +703,7 @@ def report_html(ctx: Ctx) -> str:
     T = [0]
 
     def tno():
+        """Allocate the next report table number."""
         T[0] += 1
         return T[0]
 
@@ -1055,6 +1071,7 @@ def _with_meta(ctx: Ctx, html: str) -> str:
     gb = res["group_by"]
 
     def br(x):
+        """Format a sensitivity estimate for the quantitative results table."""
         return "" if not x else f"k = {x['k']}" if "ratio" not in x else f"{x['ratio']:.2f} ({x['ratio_ci'][0]:.2f}–{x['ratio_ci'][1]:.2f}), k = {x['k']}"
     rows = [[_e(" · ".join(g["group"][k] for k in gb)), _e(g["measure"]), str(g["pooled"]["k"]),
              f"<b>{g['pooled']['ratio']:.2f}</b> ({g['pooled']['ratio_ci'][0]:.2f}–{g['pooled']['ratio_ci'][1]:.2f})", f"{g['pooled']['i2']:.0f}%",
@@ -1093,6 +1110,7 @@ def split_report(html: str, limit: int = SPLIT_OVER, part_size: int = PART_SIZE)
     head, tail = html[:body], "</body></html>"
 
     def chunks(items: list[str]) -> list[list[str]]:
+        """Group complete appendix items into approximately sized pages."""
         out, cur, size = [], [], 0
         for it in items:
             if cur and size + len(it) > part_size:
@@ -1132,7 +1150,9 @@ def split_report(html: str, limit: int = SPLIT_OVER, part_size: int = PART_SIZE)
     main_ids = set(re.findall(r"\bid=['\"]([^'\"]+)['\"]", main))
 
     def relink(text: str, here: str | None) -> str:
+        """Redirect anchors to whichever split report page owns them."""
         def fix(m):
+            """Rewrite one anchor link when its target is on another page."""
             x = m.group(1)
             if x in main_ids:
                 return m.group(0) if here is None else f"href='{_MAIN}#{x}'"
@@ -1149,6 +1169,7 @@ def place_links(text: str, main: str, part) -> str:
 
 
 def write_reports(ctx: Ctx):
+    """Write Markdown, evidence-linked HTML, and optional quantitative outputs."""
     import shutil
     md = report_markdown(ctx)
     html = _with_meta(ctx, report_html(ctx))

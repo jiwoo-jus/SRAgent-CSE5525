@@ -194,6 +194,7 @@ def plan(ctx: Ctx, roots: set[str] | None = None, reassess_excluded: str | None 
 
 
 def _crit(protocol: dict, cid: str) -> dict:
+    """Return a protocol criterion by ID, or an empty mapping."""
     return next((c for c in protocol.get("criteria", []) if c["id"] == cid), {})
 
 
@@ -223,6 +224,7 @@ def _each(ctx: Ctx, cs: dict, items: list[dict], fn, label: str) -> None:
     st = ctx.store
 
     def one(i):
+        """Apply one planned item while recording its causal changes."""
         part = {"changes": []}
         with _because(st, i, local=True):
             fn(part, i)
@@ -233,6 +235,7 @@ def _each(ctx: Ctx, cs: dict, items: list[dict], fn, label: str) -> None:
 
 
 def _summary(items: list[dict]) -> dict:
+    """Count planned actions by output type."""
     c = defaultdict(int)
     for i in items:
         c[f"{i['type']}:{i['action']}"] += 1
@@ -405,6 +408,7 @@ def preview(ctx: Ctx, node_id: str) -> dict:
 
 
 def _record(cs: dict, node: str, before, after, action: str, role: str = "dependent", **extra) -> None:
+    """Append a meaningful output change to the change set."""
     from .feedback import _changed
     if before is not None and after is not None and isinstance(before, dict) and isinstance(after, dict) and \
             not _changed(before, after, extra.get("ntype", "")) and extra.get("status_only") is None:
@@ -419,6 +423,7 @@ def _live_deps(st, node_id: str) -> list[str]:
 
 
 def _screen(ctx: Ctx, cs: dict, i: dict, protocol: dict, tag: str) -> None:
+    """Recompute or rederive one stale screening decision and record changes."""
     from .stages import screening
     st = ctx.store
     n = st.get(i["node"])
@@ -449,6 +454,7 @@ def _screen(ctx: Ctx, cs: dict, i: dict, protocol: dict, tag: str) -> None:
 
 
 def _statuses(ctx: Ctx, cs: dict) -> None:
+    """Align extraction and bias output statuses with current eligibility."""
     st = ctx.store
     inc = set(st.included_ids())
     for n in st.by_type("extraction") + st.by_type("rob"):
@@ -462,6 +468,7 @@ def _statuses(ctx: Ctx, cs: dict) -> None:
 
 
 def _extract(ctx: Ctx, cs: dict, i: dict) -> None:
+    """Re-extract one study and record extraction or eligibility changes."""
     from .stages import extraction, fulltext
     st = ctx.store
     rid = i["rid"]
@@ -481,6 +488,7 @@ def _extract(ctx: Ctx, cs: dict, i: dict) -> None:
 
 
 def _rob(ctx: Ctx, cs: dict, i: dict) -> None:
+    """Reassess one study's risk of bias and record the result."""
     from .stages import rob
     st = ctx.store
     rid = i["rid"]
@@ -491,6 +499,7 @@ def _rob(ctx: Ctx, cs: dict, i: dict) -> None:
 
 
 def _synthesis(ctx: Ctx, cs: dict, items: list[dict], tag: str) -> None:
+    """Update synthesis statements affected by the planned review changes."""
     from . import feedback
     from .stages import synthesis
     st = ctx.store

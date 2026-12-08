@@ -13,6 +13,7 @@ from .. import selection
 
 
 def statement_deps(st, cites: list[str]) -> list[str]:
+    """List existing settings and study outputs consumed by cited statements."""
     deps = [d for d in ("cfg:question", "cfg:meta_analysis") if st.get(d)]
     for rid in cites:
         for kind in ("ext", "rob"):
@@ -32,6 +33,7 @@ def related_studies(ctx: Ctx, rid: str) -> list[str] | None:
     st = ctx.store
 
     def keys(r):
+        """Collect outcome-group keys from a study's eligible extraction rows."""
         ext = st.get(f"ext:{r}")
         rows = ((ext["data"]["fields"].get(plan["field"]) or {}).get("rows") or []) if ext and ext["status"] == "active" else []
         return {tuple(meta.refined(x, plan).values()) for x in rows if not meta.left_out(x, plan)}
@@ -73,6 +75,7 @@ def retire_if_uncited(st, sid: str, had_cites: bool) -> bool:
 
 
 def write_statements(ctx: Ctx, statements: list[dict], reason: str, actor: str = "agent"):
+    """Write valid statements with reconciled citations and dependency edges."""
     st = ctx.store
     keep = set()
     for s in statements:
@@ -356,6 +359,7 @@ def _grouped(ctx: Ctx, plan: dict) -> list[dict]:
     pooled = [g for g in res["groups"] if g["pooled"]]
 
     def one(g):
+        """Draft statements for one pooled group using its study evidence."""
         ptxt, studies, rob = group_basis(ctx, plan, g)
         rids = [s["rid"] for s in g["studies"]]
         out = ctx.writer.chat(ctx.msgs(prompts.SYNTH_POOLED.format(
@@ -383,6 +387,7 @@ def _grouped(ctx: Ctx, plan: dict) -> list[dict]:
 
 
 def synthesize(ctx: Ctx) -> int:
+    """Draft, store, and optionally verify the review's synthesis statements."""
     from .. import meta
     plan = meta.plan_of(ctx.topic)
     if plan:
@@ -509,5 +514,6 @@ def check(ctx: Ctx, sids: list[str]) -> dict:
 
 
 def statements_json(ctx: Ctx) -> str:
+    """Serialize active synthesis statements and citations for a prompt."""
     return json.dumps([{k: n["data"][k] for k in ("id", "text", "cites", "scope")}
                        for n in ctx.store.by_type("synthesis", active_only=True)], ensure_ascii=False, indent=1)

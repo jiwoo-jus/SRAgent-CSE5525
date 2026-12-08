@@ -8,6 +8,7 @@ BASE = "https://api.unpaywall.org/v2/"
 
 
 def locations(doi: str, email: str) -> list[dict]:
+    """Find open-access locations when a DOI and contact email are available."""
     if not doi or not email:
         return []
     try:

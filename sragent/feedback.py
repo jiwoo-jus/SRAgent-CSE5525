@@ -66,6 +66,7 @@ def verifier(ctx: Ctx):
 
 
 def record_bases(live_store, cs: dict) -> None:
+    """Record live node versions so an outdated proposal can be rejected."""
     ids = {c["node"] for c in cs["changes"]} | set(cs.get("sandbox_nodes") or {})
     cs["base_versions"] = {nid: (live_store.get(nid) or {}).get("version") for nid in sorted(ids) if live_store.get(nid)}
 
@@ -82,6 +83,7 @@ def sandbox_delta(live_store, sandbox_store, cs: dict) -> None:
 
 # ------------------------------------------------------------------ views
 def editable(n: dict) -> dict:
+    """Build the evidence-linked fields that the feedback model may revise."""
     d, t = n["data"], n["type"]
     if t == "extraction":
         return {"fields": {k: ({"rows": [{c: x for c, x in r.items() if c not in ("spans", "quote", "check")} for r in v["rows"]]}
@@ -105,6 +107,7 @@ def _ev(x: dict) -> list:
 
 
 def summary_line(n: dict) -> str:
+    """Describe a review node briefly for the feedback target index."""
     d, t = n["data"], n["type"]
     if t == "synthesis":
         return d["text"][:160]
@@ -118,6 +121,7 @@ def summary_line(n: dict) -> str:
 
 
 def evidence_for(ctx: Ctx, n: dict, limit: int = 40000) -> str:
+    """Prepare numbered source evidence appropriate to the target node."""
     sid = study_of(n["id"])
     if n["type"] == "synthesis":
         return synthesis.statement_evidence(ctx, n["data"]["cites"])
@@ -167,6 +171,7 @@ def apply_revised(ctx: Ctx, node_id: str, revised: dict, reason: str, actor: str
         crits = screening.settle(p, crits, screening.stage_of(n))   # the full-text rule applies to revised assessments too
         decision, because, stage, by_rule = screening.rederive(p, {**n["data"], "criteria": crits},
                                                                ctx.cfg["pipeline"].get("fulltext_unclear", "await"))
+        # A revision cannot make a final inclusion without usable full text.
         if decision == "include" and st.text_of(sid)[1] != "fulltext":
             decision, because = "awaiting", []   # final inclusion only after a full-text review
         data = {**n["data"], "criteria": crits, "decision": decision, "because": because, "stage": stage}
@@ -199,6 +204,7 @@ def apply_revised(ctx: Ctx, node_id: str, revised: dict, reason: str, actor: str
 
 
 def _changed(before: dict, after: dict, t: str) -> bool:
+    """Compare the editable portions of two node versions."""
     return json.dumps(editable({"type": t, "data": before}), sort_keys=True) != \
         json.dumps(editable({"type": t, "data": after}), sort_keys=True)
 
@@ -208,6 +214,7 @@ def handle_feedback(ctx: Ctx, text: str, target: str | None = None, pmid: str | 
                     verify: bool | None = None, propagate: bool | None = None,
                     auto_accept: bool | None = None, case_id: str | None = None,
                     tag_prefix: str = "feedback") -> dict:
+    """Process feedback in a sandbox and prepare or apply its proposed changes."""
     fcfg = ctx.cfg["feedback"]
     if target and target.startswith(("screen:", "elig:")):   # a study's eligibility: the node that holds its decision
         from .selection import node_id
@@ -323,11 +330,13 @@ def _confirm_evidence(ctx: Ctx, cs: dict, target: str | None, text: str) -> bool
 
 
 def _index(ctx: Ctx) -> str:
+    """List active editable outputs for feedback target selection."""
     return "\n".join(f"{n['id']}: {summary_line(n)}" for n in ctx.store.nodes.values()
                      if n["type"] not in SKIP_TYPES and n["status"] == "active")
 
 
 def locate(ctx: Ctx, text: str, tag: str) -> dict:
+    """Ask the writer to locate the output targeted by feedback."""
     return ctx.writer.chat(ctx.msgs(prompts.LOCATE.format(feedback=text, index=_index(ctx))), tag=tag)
 
 
@@ -348,6 +357,7 @@ def decompose(ctx: Ctx, text: str, tag: str, max_n: int = 5) -> list[dict]:
 
 
 def _revise_target(sb: Ctx, cs: dict, target: str, text: str, verify: bool, propagate: bool, tp: str):
+    """Verify or apply feedback to one sandbox target and propagate changes."""
     st = sb.store
     n = st.get(target)
     if n is None:
@@ -391,6 +401,7 @@ def _revise_target(sb: Ctx, cs: dict, target: str, text: str, verify: bool, prop
 
 def _propagate(sb: Ctx, cs: dict, src_id: str, before: dict, after: dict, reason: str, tp: str,
                depth: int, done: set):
+    """Propagate a changed node through dependent review outputs."""
     st = sb.store
     n = st.get(src_id)
     # --- eligibility flips have deterministic structural consequences
@@ -490,6 +501,7 @@ def _check_one(sb: Ctx, node_id: str, before, tp: str) -> list[str]:
 
 
 def _check_and_repair(sb: Ctx, cs: dict, tp: str, max_rounds: int = 1):
+    """Check revised extractions and synthesis and attempt bounded repairs."""
     log = cs.setdefault("post_checks", [])
     for c in cs["changes"]:
         if c.get("after") is None or not isinstance(c.get("after"), dict) or "status" in c["after"] and len(c["after"]) == 1:
@@ -545,6 +557,7 @@ def _global_audit(sb: Ctx, cs: dict, tp: str, max_fix: int = 3):
 
 
 def _context_for(sb: Ctx, node: dict) -> str:
+    """Prepare study or synthesis context for revising a dependent output."""
     sid = study_of(node["id"])
     if node["type"] == "synthesis":
         return extraction.table_text(sb, node["data"]["cites"], with_quotes=True) or "(none)"
@@ -555,11 +568,13 @@ def _context_for(sb: Ctx, node: dict) -> str:
 
 
 def _revise_dependent(sb: Ctx, cs: dict, node_id: str, src_id: str, before: dict, after: dict, tp: str):
+    """Revise and record a dependent output after its source changes."""
     st = sb.store
     n = st.get(node_id)
     src_t = st.get(src_id)["type"] if st.get(src_id) else "screen"
 
     def view(x):   # a full node's editable view; a status-only or unknown "before" is shown as it is
+        """Return an editable source view when the recorded data permit it."""
         if not isinstance(x, dict) or "included" in x or not x or ("status" in x and len(x) == 1):
             return x if x else {"(not recorded)": True}
         try:
@@ -587,6 +602,7 @@ def _revise_dependent(sb: Ctx, cs: dict, node_id: str, src_id: str, before: dict
 
 
 def _include_study(sb: Ctx, cs: dict, rid: str, tp: str, integrate: bool = True):
+    """Restore or produce study outputs and optionally integrate them into synthesis."""
     st = sb.store
     if st.get(f"ft:{rid}") is None:
         fulltext.fetch_one(sb, rid)
@@ -643,6 +659,7 @@ def _include_study(sb: Ctx, cs: dict, rid: str, tp: str, integrate: bool = True)
 
 
 def _add_paper(sb: Ctx, cs: dict, pmid: str | None, text: str, propagate: bool, tp: str):
+    """Retrieve and screen a user-supplied paper before including its outputs."""
     from .sources import pubmed, synergy
     st = sb.store
     if not pmid:
@@ -689,6 +706,7 @@ def _add_paper(sb: Ctx, cs: dict, pmid: str | None, text: str, propagate: bool, 
 
 # ------------------------------------------------------------------ accept / reject
 def _save_changeset(ctx: Ctx, cs: dict):
+    """Write a feedback change set to the run's feedback directory."""
     d = ctx.run_dir / "feedback"
     d.mkdir(exist_ok=True)
     (d / f"{cs['id']}.json").write_text(json.dumps(cs, indent=1, default=str))
@@ -739,6 +757,7 @@ def commit(ctx: Ctx, sandbox, cs: dict, actor: str = "user"):
 
 
 def accept(ctx: Ctx, cs_id: str):
+    """Accept a current proposal, rejecting it if its base versions are stale."""
     p = ctx.run_dir / "feedback" / f"{cs_id}.json"
     cs = json.loads(p.read_text())
     if cs["status"] != "proposed":
@@ -761,6 +780,7 @@ def accept(ctx: Ctx, cs_id: str):
 
 
 def reject(ctx: Ctx, cs_id: str, note: str = ""):
+    """Mark a feedback proposal rejected and resolve its open target flags."""
     p = ctx.run_dir / "feedback" / f"{cs_id}.json"
     cs = json.loads(p.read_text())
     cs["status"] = "rejected_by_user"

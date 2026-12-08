@@ -25,12 +25,16 @@ class StageSpec:
     roles: tuple[str, ...] = ("writer",)     # the model roles of this stage (a stage with llm=False has none)
     started: Callable = field(default=lambda st: False, compare=False, repr=False)
 
+    # Derive the display order from the same registry used by the pipeline.
     @property
     def order(self) -> int:
+        """Return this stage's one-based pipeline position."""
         return KEYS.index(self.key) + 1
 
 
+# A failed retrieval can start the stage even when no full-text node was written.
 def _retrieval_started(st) -> bool:
+    """Treat retrieval as started when a full text or retrieval outcome exists."""
     from .selection import screened
     return bool(st.by_type("fulltext")) or any(v.get("stage") == "retrieval" for _, v in screened(st))
 
@@ -68,19 +72,25 @@ FEEDBACK_LABEL = "Feedback and revisions"
 ROLES = WV
 
 
+# Feedback has a label but is not one of the ordered pipeline stages.
 def label(key: str) -> str:
+    """Return the display label for a stage or feedback."""
     return FEEDBACK_LABEL if key == FEEDBACK else BY_KEY[key].label
 
 
+# Only model-backed stages have model cells; feedback has its own cells.
 def model_slots() -> tuple[str, ...]:
     """The stages with model cells (`models.<stage>.<role>`): every stage with a model, then feedback."""
     return tuple(s.key for s in STAGES if s.llm) + (FEEDBACK,)
 
 
+# Feedback uses both roles independently of the stage registry.
 def roles_of(key: str) -> tuple[str, ...]:
+    """Return the model roles configured for a stage or feedback."""
     return WV if key == FEEDBACK else BY_KEY[key].roles
 
 
+# Match whole tag prefixes so similarly named stages do not capture one another.
 def stage_of_tag(tag: str | None) -> str:
     """The stage a model call belongs to, from its tag; calls of no stage (feedback, revisions, checks) -> feedback."""
     t = tag or ""
@@ -91,6 +101,7 @@ def stage_of_tag(tag: str | None) -> str:
     return FEEDBACK
 
 
+# Validate an endpoint before the pipeline indexes its ordered stage list.
 def run_until(key: str) -> str:
     """A stage key given by a person (`--until`, `skip_stages`, a stage page), checked."""
     if key not in BY_KEY:

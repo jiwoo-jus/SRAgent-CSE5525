@@ -7,6 +7,7 @@ from . import http
 
 
 def by_doi(doi: str) -> dict | None:
+    """Look up a DOI and normalize Crossref metadata to the review record shape."""
     d = http.get(f"https://api.crossref.org/works/{doi}")
     if not d or "message" not in d:
         return None

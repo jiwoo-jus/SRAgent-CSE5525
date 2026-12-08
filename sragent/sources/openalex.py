@@ -8,17 +8,20 @@ MAILTO = {"mailto": "", "api_key": ""}
 
 
 def configure(email: str = "", api_key: str = ""):
+    """Set contact details and API key for later OpenAlex requests."""
     MAILTO["mailto"] = email or ""
     MAILTO["api_key"] = api_key or ""
 
 
 def _p(extra: dict | None = None) -> dict:
+    """Combine nonempty OpenAlex credentials with request parameters."""
     p = {k: v for k, v in MAILTO.items() if v}
     p.update(extra or {})
     return p
 
 
 def work(pmid: str = "", doi: str = "") -> dict | None:
+    """Look up an OpenAlex work by PMID or DOI."""
     key = f"pmid:{pmid}" if pmid else f"doi:{doi}" if doi else ""
     if not key:
         return None
@@ -29,6 +32,7 @@ def work(pmid: str = "", doi: str = "") -> dict | None:
 
 
 def oa_locations(w: dict | None) -> list[dict]:
+    """Extract usable open-access locations from an OpenAlex work."""
     if not w:
         return []
     out = []
@@ -42,14 +46,17 @@ def oa_locations(w: dict | None) -> list[dict]:
 
 
 def _short(wid: str) -> str:
+    """Extract the OpenAlex identifier from its URL."""
     return wid.rsplit("/", 1)[-1]
 
 
 def references(w: dict) -> list[str]:
+    """Return short IDs for the works referenced by an OpenAlex work."""
     return [_short(x) for x in (w.get("referenced_works") or [])]
 
 
 def works_by_ids(ids: list[str]) -> list[dict]:
+    """Fetch OpenAlex works in batches of at most 50 IDs."""
     out = []
     for i in range(0, len(ids), 50):
         chunk = ids[i:i + 50]
@@ -59,6 +66,7 @@ def works_by_ids(ids: list[str]) -> list[dict]:
 
 
 def citing(w: dict, max_n: int = 400, until: str | None = None) -> list[dict]:
+    """Page through works citing this one, up to the configured count and date."""
     flt = f"cites:{_short(w['id'])}"
     if until:
         flt += f",to_publication_date:{until}"
@@ -73,6 +81,7 @@ def citing(w: dict, max_n: int = 400, until: str | None = None) -> list[dict]:
 
 
 def abstract(w: dict) -> str:
+    """Reconstruct an abstract from OpenAlex's word-to-position index."""
     inv = w.get("abstract_inverted_index") or {}
     if not inv:
         return ""
@@ -84,6 +93,7 @@ def abstract(w: dict) -> str:
 
 
 def to_record(w: dict) -> dict:
+    """Normalize an OpenAlex work to the bibliographic record shape."""
     ids = w.get("ids") or {}
     pmid = (ids.get("pmid") or "").rsplit("/", 1)[-1]
     doi = (w.get("doi") or "").replace("https://doi.org/", "").lower()

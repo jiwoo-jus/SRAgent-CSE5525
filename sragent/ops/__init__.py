@@ -43,22 +43,25 @@ REGISTRY: dict[str, Op] = {}
 
 
 def operation(name: str, stage: str, kind: str, reach: bool = False, category: str = "human_judgment", log: bool = True):
+    """Register an operation with shared permission, logging, and persistence handling."""
     assert kind in KINDS, kind
 
     def deco(fn):
+        """Register a function and wrap it with common operation behavior."""
         assert name not in REGISTRY, f"operation {name} defined twice"
         params = [p for p in inspect.signature(fn).parameters if p != "ctx"]
         doc = (fn.__doc__ or "").strip().split("\n")[0]
 
         @functools.wraps(fn)
         def wrapper(ctx, *a, _log: bool = True, **kw):
+            """Check permissions, execute, log, and save the outermost operation."""
             from .. import provenance
             if kind == "human" and category == "human_judgment":
                 try:
                     provenance.require_judgment_allowed(ctx, name)
                 except provenance.NotAllowed as e:
                     return {"ok": False, "message": str(e)}
-            depth = getattr(ctx.store, "op_depth", 0)   # an operation run by another one (decide_many: decide per study)
+            depth = getattr(ctx.store, "op_depth", 0)   # nested operations are saved by the outermost wrapper
             ctx.store.op_depth = depth + 1
             try:
                 with ctx.store.because(op=name):
@@ -101,6 +104,7 @@ def _log_decision(ctx, name: str, args: dict, res: dict) -> None:
 
 
 def get(name: str) -> Op:
+    """Load and return a registered operation, rejecting unknown names."""
     _load()
     if name not in REGISTRY:
         raise KeyError(f"unknown operation {name}; `sragent op --list` lists them")
@@ -120,6 +124,7 @@ def submit(name: str, args: dict | None = None) -> dict:
 
 
 def listing() -> list[dict]:
+    """Return registered operation metadata in stage order."""
     _load()
     from ..stagespec import KEYS
     order = {k: i for i, k in enumerate(list(KEYS) + ["review"])}
@@ -175,6 +180,7 @@ def preview(ctx, name: str, args: dict | None = None) -> dict:
                 "narration": impact.narrate(st, [node] if node else [], pv["items"], pv.get("cost") or {}, model_op=True),
                 "stages": impact.table(ctx, st, changed=[node] if node else [], items=pv["items"],
                                        apply_note="the model's new answer, shown to you as a proposal to accept or reject")}
+    # Preview deterministic changes on a cloned store so the live review is untouched.
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         for f in ("protocol.yaml",):
@@ -189,6 +195,7 @@ def preview(ctx, name: str, args: dict | None = None) -> dict:
         d = sb_store.diff(st)
 
         def reach(mode=None):
+            """Find newly planned downstream work under a reassessment choice."""
             return [i for i in engine.plan(sb, reassess_excluded=mode)["items"] if (i["node"], i["action"]) not in base and i["action"] != "render"]
 
         new = reach()

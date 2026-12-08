@@ -12,15 +12,18 @@ from pathlib import Path
 
 
 def _path(run_dir) -> Path:
+    """Return the private benchmark-label file path."""
     return Path(run_dir) / "eval_private" / "gold.json"
 
 
 def load(run_dir) -> dict:
+    """Load private benchmark labels, or initialize an empty label set."""
     p = _path(run_dir)
     return json.loads(p.read_text()) if p.exists() else {"labels": {}, "source": None}
 
 
 def save(run_dir, g: dict):
+    """Save benchmark labels in the run's private evaluation folder."""
     p = _path(run_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(g, indent=1))
@@ -46,5 +49,6 @@ def labels(ctx_or_run_dir) -> dict[str, int]:
 
 
 def info(ctx_or_run_dir) -> dict:
+    """Return the benchmark source and recorded search recall."""
     g = load(getattr(ctx_or_run_dir, "run_dir", ctx_or_run_dir))
     return {"source": g.get("source"), "benchmark_search_recall": g.get("benchmark_search_recall")}

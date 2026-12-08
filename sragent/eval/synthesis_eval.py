@@ -15,6 +15,7 @@ from .common import Judge, short, wilson
 
 
 def run(vctx: Ctx, judge: Judge, input_info: dict) -> dict:
+    """Judge synthesis statements against their cited verified-extraction data."""
     st = vctx.store
     inc = set(st.included_ids())
     rows = []

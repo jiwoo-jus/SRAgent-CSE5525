@@ -40,6 +40,7 @@ DEFAULTS: dict[str, Any] = settings.defaults(
 
 
 def deep_merge(base: dict, over: dict) -> dict:
+    """Merge mappings recursively without modifying either configuration layer."""
     out = copy.deepcopy(base)
     for k, v in (over or {}).items():
         if isinstance(v, dict) and isinstance(out.get(k), dict):
@@ -52,6 +53,7 @@ def deep_merge(base: dict, over: dict) -> dict:
 def _resolve_paths(user: dict, base: Path) -> None:
     """Make the file paths written in one config file absolute, relative to that file."""
     def fix(d, key):
+        """Resolve a configured file path against its containing config file."""
         if isinstance(d, dict) and d.get(key):
             f = Path(d[key]).expanduser()
             d[key] = str(f if f.is_absolute() else (base / f).resolve())
@@ -77,6 +79,7 @@ def _load_layer(p: Path, depth: int = 0) -> dict:
 
 
 def load_config(path: str | os.PathLike | None, overrides: dict | None = None) -> dict:
+    """Load layered configuration, resolve model settings, and validate the run."""
     cfg = copy.deepcopy(DEFAULTS)
     if path:
         p = Path(path)
@@ -89,6 +92,7 @@ def load_config(path: str | os.PathLike | None, overrides: dict | None = None) -
         cfg["run_dir"] = default_run_dir(path)
     p = cfg["pipeline"]
     from .rows import check_field, is_rows
+    # Validate topic-dependent structures before any review or model work starts.
     bad_rows = [e for f in (cfg.get("topic") or {}).get("extraction_fields") or [] if isinstance(f, dict) and is_rows(f)
                 for e in check_field(f)]
     if bad_rows:
@@ -328,6 +332,7 @@ def _tolerant_parse(text: str) -> dict:
 
 
 def load_secrets(api_env: str | None, config_dir: str | None = None) -> dict:
+    """Read the first available credentials file, then apply environment overrides."""
     secrets: dict[str, str] = {}
     if api_env:
         cands = []

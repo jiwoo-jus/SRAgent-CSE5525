@@ -10,6 +10,7 @@ _extra: dict = {}
 
 
 def configure(email: str = "", api_key: str = ""):
+    """Set optional NCBI contact and API credentials for subsequent requests."""
     _extra.clear()
     if email:
         _extra["email"] = email
@@ -18,6 +19,7 @@ def configure(email: str = "", api_key: str = ""):
 
 
 def esearch(term: str, retmax: int = 500, mindate: str | None = None, maxdate: str | None = None) -> dict:
+    """Search PubMed and return the total, matching IDs, and translated query."""
     p = {"db": "pubmed", "term": term, "retmax": retmax, "retmode": "json", "tool": "sragent", **_extra}
     if mindate or maxdate:
         p.update({"datetype": "pdat", "mindate": mindate or "1900", "maxdate": maxdate or "3000"})
@@ -28,10 +30,12 @@ def esearch(term: str, retmax: int = 500, mindate: str | None = None, maxdate: s
 
 
 def _text(el) -> str:
+    """Flatten an XML element's text, returning empty text when absent."""
     return "".join(el.itertext()).strip() if el is not None else ""
 
 
 def efetch(pmids: list[str]) -> list[dict]:
+    """Fetch PubMed records in batches and normalize their bibliographic fields."""
     out = []
     for i in range(0, len(pmids), 150):
         chunk = pmids[i:i + 150]

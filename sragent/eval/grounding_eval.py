@@ -22,6 +22,7 @@ from .common import Judge, short
 
 
 def _perturb(term: str, rnd: random.Random) -> list[tuple[str, str]]:
+    """Create misspelled and fabricated variants of a sufficiently long term."""
     t = term.strip()
     out = []
     if len(t) > 5:
@@ -32,6 +33,7 @@ def _perturb(term: str, rnd: random.Random) -> list[tuple[str, str]]:
 
 
 def run(ctx: Ctx, judge: Judge, max_studies: int = 15) -> dict:
+    """Measure evidence grounding and probe biomedical term validation."""
     st = ctx.store
     inc = st.included_ids()
     out = {}

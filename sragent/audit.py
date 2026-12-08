@@ -28,10 +28,12 @@ STAGES = ("screen", "extract")
 
 
 def wanted(ctx: Ctx, stage: str) -> bool:
+    """Check whether the run enables the optional audit for this stage."""
     return stage in (ctx.cfg["pipeline"].get("stage_audits") or [])
 
 
 def _read(st, stage: str) -> dict:
+    """Return the record versions previously read by this stage's audit."""
     n = st.get(f"audit:{stage}")
     return dict((n or {}).get("data", {}).get("read") or {})
 
@@ -46,6 +48,7 @@ def _save(st, stage: str, read: dict, n_read: int, found: list[dict]) -> None:
 
 
 def _batches(lines: dict, max_chars: int = MAX_CHARS) -> list[dict]:
+    """Group whole records into size-limited audit prompts without splitting a record."""
     out, cur, size = [], {}, 0
     for k, line in lines.items():
         if cur and size + len(line) > max_chars:
@@ -91,6 +94,7 @@ def screen_audit(ctx: Ctx, protocol: dict) -> dict:
     crit = criteria_text(protocol, "title_abstract")
 
     def one(batch):
+        """Ask the verifier to flag potentially incorrect exclusions in a batch."""
         out = model.chat(ctx.msgs(prompts.AUDIT_SCREEN.format(question=ctx.topic["question"], criteria=crit,
                                                               records="\n".join(batch.values()))),
                          tag="screen_audit", schema=schemas.AUDIT)
@@ -165,6 +169,7 @@ def extract_audit(ctx: Ctx) -> dict:
              if any(k.split("#")[0] in todo for k in batch)]
 
     def one(job):
+        """Ask the verifier to identify suspect values in one field batch."""
         f, batch = job
         item = f["name"] + (f" ({f['group']})" if f.get("group") else "")
         out = model.chat(ctx.msgs(prompts.AUDIT_EXTRACT.format(question=ctx.topic["question"], item=item,
@@ -178,6 +183,7 @@ def extract_audit(ctx: Ctx) -> dict:
     with ctx.at("extract"):
         found = [s for ss in ctx.map(one, calls, label="Auditing extracted values") for s in ss]
         outcomes = ctx.map(lambda s: _settle(ctx, model, s), found, label="Reading the doubted values")
+    # Record current versions after the verifier has handled the suspects.
     read = _read(st, "extract")
     read.update({rid: st.get(f"ext:{rid}")["version"] for rid in todo})
     for s, o in zip(found, outcomes):

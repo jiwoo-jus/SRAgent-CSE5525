@@ -32,12 +32,14 @@ STEP_OF_TYPE = {"screen": "screen", "eligibility": "eligibility", "extraction": 
 
 
 def _study_label(st, rid):
+    """Build a compact study label from its first author and year."""
     r = record_of(st, rid)
     a = (r.get("authors") or "").split(",")[0]
     return f"{a} {r.get('year', '')}".strip() or rid
 
 
 def _short(text: str, n: int = 6) -> str:
+    """Shorten criterion text to a few words for display."""
     import re
     w = re.sub(r"^(the )?(study|studies) (provides?|investigates? or administers|conducted)\s*", "", text.strip(), flags=re.I)
     w = w.split()
@@ -64,6 +66,7 @@ def rob_view(ctx: Ctx) -> dict:
 
 
 def build(ctx: Ctx) -> list[dict]:
+    """Build and order the review's human-facing tasks from current state."""
     from . import provenance
     st = ctx.store
     todos: list[dict] = []
@@ -146,6 +149,7 @@ def build(ctx: Ctx) -> list[dict]:
         met_groups = {str(crit[a["id"]]["any_of"]) for a in d.get("criteria", [])
                       if a.get("id") in crit and crit[a["id"]].get("any_of") and a.get("assessment") == "met"}
         def _bad(a):
+            """Identify an assessment that still contributes to the decision."""
             c = crit.get(a.get("id"))
             if not c or c["type"] == "practical" or (c.get("any_of") and str(c["any_of"]) in met_groups):
                 return False
@@ -386,6 +390,7 @@ def build(ctx: Ctx) -> list[dict]:
 
 
 def _short_change(c: dict) -> str:
+    """Summarize a proposed output change for a task card."""
     b, a = c.get("before"), c.get("after")
     if isinstance(a, dict) and "text" in a:
         if isinstance(b, dict) and b.get("text"):
@@ -537,6 +542,7 @@ def bulk(ctx: Ctx, kind: str, ids: list[str], note: str = "", items: list[dict] 
 
 
 def rule_exclusions(ctx: Ctx) -> list[dict]:
+    """List studies currently excluded by deterministic screening rules."""
     st = ctx.store
     out = []
     for rid, d in selection.screened(st):

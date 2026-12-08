@@ -44,6 +44,7 @@ def edit_values(ctx, rid: str, fields: dict, note: str = "") -> dict:
         if name in spec and rows.is_rows(spec[name]):     # rows: a JSON list, or one JSON object per line
             new = rows.from_person(spec[name], val)
             old = item.get("rows") or []
+            # Match unchanged rows so their source locations survive a manual edit.
             keep = {json.dumps(rows.row_text(r, rows.columns_of(spec[name]))): r for r in old}
             for r in new:      # an unchanged row keeps its located sentences
                 same = keep.get(json.dumps(rows.row_text(r, rows.columns_of(spec[name]))))

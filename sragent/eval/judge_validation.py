@@ -19,6 +19,7 @@ from .common import Judge, cohen_kappa, short, wilson
 
 
 def controls(planted_items: list[dict]) -> list[dict]:
+    """Create known-answer judge controls from distinct gold and corrupted text."""
     items = []
     for p in planted_items:
         g, c = p.get("gold"), p.get("corrupted")
@@ -32,6 +33,7 @@ def controls(planted_items: list[dict]) -> list[dict]:
 
 
 def run(ctx: Ctx, judge: Judge, out_dir, planted_items: list[dict], n_agree: int = 25, n_human: int = 15) -> dict:
+    """Evaluate judge controls and agreement and prepare a human audit sheet."""
     out = {}
     # 1. known-answer controls
     items = controls(planted_items)
@@ -108,6 +110,7 @@ def read_audit(sheet: str) -> dict:
     status = "reviewed" if rows and len(labels) == len(rows) else ("partially_reviewed" if labels else "prepared_not_reviewed")
 
     def vs(judge: dict) -> dict:
+        """Compare a judge's labels with the valid human audit labels."""
         items = list(labels)
         return {"agreement": round(sum(labels[i] == judge[i] for i in items) / len(items), 3) if items else None,
                 "kappa": cohen_kappa([labels[i] for i in items], [judge[i] for i in items]) if items else None}

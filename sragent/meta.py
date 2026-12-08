@@ -74,6 +74,7 @@ BINARY = ("number of events", "percent or proportion")
 
 # ---------------------------------------------------------------- small statistics (no numpy / scipy in this project)
 def _betacf(a: float, b: float, x: float) -> float:
+    """Evaluate the continued fraction used by the incomplete beta function."""
     tiny, qab, qap, qam = 1e-300, a + b, a + 1.0, a - 1.0
     c, d = 1.0, 1.0 - qab * x / qap
     d = 1.0 / (d if abs(d) > tiny else tiny)
@@ -92,6 +93,7 @@ def _betacf(a: float, b: float, x: float) -> float:
 
 
 def _betai(a: float, b: float, x: float) -> float:
+    """Compute the regularized incomplete beta function."""
     if x <= 0 or x >= 1:
         return 0.0 if x <= 0 else 1.0
     bt = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x))
@@ -99,11 +101,13 @@ def _betai(a: float, b: float, x: float) -> float:
 
 
 def t_cdf(t: float, df: float) -> float:
+    """Compute a Student's t cumulative probability."""
     p = 0.5 * _betai(df / 2.0, 0.5, df / (df + t * t))
     return 1.0 - p if t > 0 else p
 
 
 def t_quantile(p: float, df: float) -> float:
+    """Find a nonnegative Student's t quantile by bisection."""
     lo, hi = 0.0, 1e3
     for _ in range(200):
         mid = (lo + hi) / 2
@@ -154,10 +158,12 @@ def pool(effects: list[tuple[float, float]], prediction_min: int = PREDICTION_MI
 
 # ---------------------------------------------------------------- one row -> one effect
 def _f(v):
+    """Convert numeric, non-boolean values to floats."""
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _sd(spread, upper, n, kind: str | None):
+    """Convert a supported spread measure to standard deviation."""
     if spread is None or n is None or n <= 0:
         return None
     if kind == "SD":
@@ -241,6 +247,7 @@ def effect_of(row: dict, col: dict) -> tuple[dict | None, str]:
 
 # ---------------------------------------------------------------- the analysis of a review
 def plan_of(topic: dict) -> dict | None:
+    """Validate and return the topic's optional meta-analysis plan."""
     p = topic.get("meta_analysis")
     if not isinstance(p, dict):
         return None
@@ -357,6 +364,7 @@ def high_risk_rule(rule) -> str:
 
 
 def _label(rec: dict) -> str:
+    """Build a study label from its first author or PMID and year."""
     a = re.split(r"[,;]", str(rec.get("authors") or ""))[0].strip()
     return f"{a.split()[0] if a else rec.get('pmid') or '?'} {rec.get('year') or ''}".strip()
 
@@ -441,11 +449,13 @@ def analyse(ctx) -> dict:
 
 
 def _brief(pl: dict) -> dict:
+    """Select the headline statistics from a pooled estimate."""
     return {k: pl[k] for k in ("k", "ratio", "ratio_ci", "i2", "p")}
 
 
 # ---------------------------------------------------------------- outputs
 def _name(group: dict, measure: str) -> str:
+    """Create a filesystem-friendly name for an analysis group and measure."""
     return re.sub(r"[^a-z0-9]+", "_", (" ".join(group.values()) + " " + measure).lower()).strip("_")
 
 
@@ -459,6 +469,7 @@ def forest_svg(g: dict) -> str:
     h = top + row * (len(S) + (2 if P else 0)) + 40
 
     def X(v):
+        """Map a ratio onto the plot's clipped logarithmic horizontal axis."""
         v = min(max(v, lo), hi)
         return x0 + (math.log(v) - math.log(lo)) / (math.log(hi) - math.log(lo)) * (x1 - x0)
     title = " · ".join(g["group"].values()) + f" ({g['measure']})"
@@ -493,6 +504,7 @@ def forest_svg(g: dict) -> str:
 
 
 def _x(s: str) -> str:
+    """Escape text for inclusion in an SVG element."""
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -525,6 +537,7 @@ def write(ctx) -> dict:
          "|" + "---|" * (len(gb) + 7)]
 
     def br(x):
+        """Format a sensitivity estimate or explain that it was not pooled."""
         return "same as the main estimate" if not x else f"not pooled, k = {x['k']}" if "ratio" not in x else \
             f"{x['ratio']:.2f} ({x['ratio_ci'][0]:.2f}–{x['ratio_ci'][1]:.2f}), k = {x['k']}"
     for g in pooled:

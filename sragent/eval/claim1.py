@@ -32,6 +32,7 @@ from . import inject
 
 
 def make_set(base: Ctx, rnd: random.Random, rids: list[str], sids: list[str]) -> tuple[Ctx, list[dict]]:
+    """Clone a review and plant a set of errors across studies and synthesis."""
     import dataclasses
     ctx = dataclasses.replace(base, store=base.store.clone())
     planted = []
@@ -70,6 +71,7 @@ def make_set(base: Ctx, rnd: random.Random, rids: list[str], sids: list[str]) ->
 
 
 def materials(ctx: Ctx, condition: str, source_rids: list[str], max_src_chars: int) -> str:
+    """Assemble report, optional evidence bundle, and source texts for a condition."""
     parts = ["## REPORT", report.report_markdown(ctx)]
     if condition == "evidence_linked":
         parts.append(report.evidence_text(ctx, max_chars_per_study=max_src_chars))   # same cap as the source papers
@@ -88,6 +90,7 @@ def fit_cap(ctx: Ctx, source_rids: list[str], max_src_chars: int, max_total_char
 
 
 def _loc_match(planted: dict, flag: dict) -> bool:
+    """Check whether a flag mentions the planted error's study or statement."""
     loc = (flag.get("location") or "") + " " + (flag.get("description") or "")
     key = planted["node"].split(":", 1)[1]  # study id or statement id
     if planted["type"] == "synthesis":
@@ -97,6 +100,7 @@ def _loc_match(planted: dict, flag: dict) -> bool:
 
 def score(ctx: Ctx, judge: Judge, planted: list[dict], flags: list[dict], gold_ctx: Ctx,
           max_genuine_checks: int, meta: dict) -> dict:
+    """Judge planted-error detection and sample unmatched flags for precision."""
     used_flags = set()
     per = []
     for p in planted:
@@ -163,6 +167,7 @@ def _content_at(ctx: Ctx, loc: str) -> tuple[str, str]:
 
 def run(ctx: Ctx, judge: Judge, out_dir, n_sets: int = 2, repeats: int = 1, max_src_chars: int = 5000,
         max_errors: int = 12, max_genuine_checks: int = 5, max_total_chars: int = 450000) -> dict:
+    """Run crossed simulated reviews and aggregate detection and repair results."""
     rnd = random.Random(ctx.cfg.get("eval", {}).get("seed", 2026))
     inc = ctx.store.included_ids()
     sids = [n["id"] for n in ctx.store.by_type("synthesis", active_only=True)]
@@ -242,6 +247,7 @@ def run(ctx: Ctx, judge: Judge, out_dir, n_sets: int = 2, repeats: int = 1, max_
 
 
 def design(results: dict, repeats: int) -> dict:
+    """Summarize planted-error sets and their repeated observations."""
     planted = [p for s in results["sets"] for p in s["planted"]]
     papers = {p["node"].split(":", 1)[1] for p in planted if not p["node"].startswith("syn:")}
     stmts = {p["node"] for p in planted if p["node"].startswith("syn:")}
@@ -255,6 +261,7 @@ def design(results: dict, repeats: int) -> dict:
 
 
 def paired_analysis(results: dict) -> dict:
+    """Compare conditions on matched planted errors and repeated observations."""
     from .stats import mcnemar_exact, paired
     unit = {}   # condition -> unit -> list of (identified, repaired)
     obs = {}

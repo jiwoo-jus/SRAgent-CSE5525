@@ -42,6 +42,7 @@ def menu(tools: list[Tool]) -> str:
 # ---------------------------------------------------------------- reading a paper
 
 def _words(q: str) -> list[str]:
+    """Extract lowercase search terms longer than one character."""
     return [w for w in re.findall(r"[a-z0-9][a-z0-9.\-]*", q.lower()) if len(w) > 1]
 
 
@@ -93,12 +94,14 @@ def reading_tools(st) -> list[Tool]:
     from .feedback import editable
 
     def get_output(node: str) -> str:
+        """Return the editable view of a review output as JSON."""
         n = st.get(node)
         if n is None:
             raise ValueError(f"no output {node}")
         return json.dumps(editable(n), ensure_ascii=False)
 
     def dependents(node: str) -> str:
+        """List up to 80 outputs downstream of a review node."""
         if st.get(node) is None:
             raise ValueError(f"no output {node}")
         ids = sorted(st.descendants(node))
@@ -118,14 +121,17 @@ def reading_tools(st) -> list[Tool]:
 # ---------------------------------------------------------------- PubMed (the planning session)
 
 def pubmed_tools(topic: dict) -> list[Tool]:
+    """Expose read-only PubMed counts and samples for the planning session."""
     from .sources import pubmed
     rec = topic.get("records") or {}
 
     def count(query: str) -> str:
+        """Count PubMed results within the review's search date limit."""
         r = pubmed.esearch(query, retmax=0, maxdate=rec.get("maxdate"))
         return f"{r['count']} records" + (f" (PubMed read it as: {r['translation']})" if r.get("translation") else "")
 
     def sample(query: str) -> str:
+        """Return the PubMed count and up to eight matching titles."""
         r = pubmed.esearch(query, retmax=8, maxdate=rec.get("maxdate"))
         recs = pubmed.efetch(r["pmids"][:8]) if r.get("pmids") else []
         return f"{r['count']} records; the first {len(recs)}:\n" + "\n".join(

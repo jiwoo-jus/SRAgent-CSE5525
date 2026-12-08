@@ -21,12 +21,14 @@ RAW = "https://raw.githubusercontent.com/asreview/synergy-dataset/master/dataset
 
 
 def rid_for(rec: dict) -> str:
+    """Use a PMID as record ID when available, otherwise hash the DOI or title."""
     if rec.get("pmid"):
         return rec["pmid"]
     return "d" + hashlib.sha1((rec.get("doi") or rec.get("title", "")).encode()).hexdigest()[:10]
 
 
 def load(key: str, out_path: str | Path, log=print) -> list[dict]:
+    """Load cached benchmark records or resolve identifiers and save the result."""
     out_path = Path(out_path)
     if out_path.exists():
         return [json.loads(l) for l in out_path.read_text().splitlines() if l.strip()]

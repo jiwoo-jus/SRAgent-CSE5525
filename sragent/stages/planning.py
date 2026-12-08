@@ -17,6 +17,7 @@ from ..context import Ctx
 
 
 def plan(ctx: Ctx) -> dict:
+    """Load or draft the protocol, validate concepts, and synchronize its criteria."""
     pfile = ctx.run_dir / "protocol.yaml"
     given = ctx.topic.get("protocol_file")
     if given:
@@ -101,6 +102,7 @@ def file_differs(ctx: Ctx) -> list[str] | None:
 
 
 def export_file(ctx: Ctx) -> None:
+    """Export the stored protocol to the run folder's YAML file."""
     with open(ctx.run_dir / "protocol.yaml", "w") as f:
         yaml.safe_dump(ctx.store.get("protocol")["data"], f, sort_keys=False, allow_unicode=True)
 
@@ -130,6 +132,7 @@ def sync_criteria(st, protocol: dict, actor: str = "agent", reason: str = "proto
 
 
 def _differs(a: dict, b: dict) -> bool:
+    """Compare protocols excluding key concepts added during validation."""
     keep = lambda p: {k: v for k, v in p.items() if k != "key_concepts"}   # concept validation is added by the run
     return json.dumps(keep(a), sort_keys=True, default=str) != json.dumps(keep(b), sort_keys=True, default=str)
 
@@ -267,6 +270,7 @@ def edit_criteria(ctx: Ctx, criteria: list[dict], note: str = "", reassess_exclu
 
 
 def _changed_criteria(a: dict, b: dict) -> dict:
+    """Summarize differences between two protocol definitions."""
     ca = {c["id"]: c for c in a.get("criteria", [])}
     cb = {c["id"]: c for c in b.get("criteria", [])}
     return {"added": sorted(set(cb) - set(ca)), "removed": sorted(set(ca) - set(cb)),
@@ -276,6 +280,7 @@ def _changed_criteria(a: dict, b: dict) -> dict:
 
 
 def criteria_text(protocol: dict, stage: str | None = None) -> str:
+    """Format criteria applicable to a screening stage for a prompt."""
     lines = []
     for c in protocol.get("criteria", []):
         if c.get("type") == "practical" and stage is not None:
@@ -301,4 +306,5 @@ def synonyms_text(protocol: dict) -> str:
 
 
 def protocol_brief(protocol: dict) -> str:
+    """Serialize the protocol's question and PICO for a prompt."""
     return json.dumps({k: protocol.get(k) for k in ("question", "pico")}, indent=1)

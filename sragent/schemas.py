@@ -10,14 +10,17 @@ STR, BOOL, NUM = {"type": "string"}, {"type": "boolean"}, {"type": "number"}
 
 
 def _obj(**props) -> dict:
+    """Build a strict object schema with every supplied property required."""
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
 
 def _list(item: dict) -> dict:
+    """Build an array schema for the given item shape."""
     return {"type": "array", "items": item}
 
 
 def _enum(*values: str) -> dict:
+    """Build a string schema restricted to the given values."""
     return {"type": "string", "enum": list(values)}
 
 

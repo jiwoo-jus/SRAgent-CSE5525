@@ -16,6 +16,7 @@ from ..evidence import attach, chunks, cites_of, data_chars, packed, segment
 
 
 def fields_text(fields: list[dict]) -> str:
+    """Format configured extraction fields for a model prompt."""
     return "\n".join(rows.prompt_text(f) if rows.is_rows(f) else
                      f"- {f['name']}{' [' + f['kind'] + ']' if f.get('kind') in ('drug', 'disease') else ''}: {f['description']}"
                      for f in fields)
@@ -23,6 +24,7 @@ def fields_text(fields: list[dict]) -> str:
 
 def validate_field_terms(value: str, kind: str, entities: list[str] | None = None,
                          known: list[str] | None = None) -> list[dict]:
+    """Validate up to four supplied or inferred drug/disease terms."""
     cands = [e for e in (entities or []) if isinstance(e, str) and e.strip()]
     if not cands:
         cands = terms.candidate_terms(value, kind, known or [])
@@ -35,6 +37,7 @@ def validate_field_terms(value: str, kind: str, entities: list[str] | None = Non
 
 
 def known_terms(ctx: Ctx) -> list[str]:
+    """Collect protocol concepts and their validated synonyms."""
     p = (ctx.store.get("protocol") or {}).get("data", {})
     out = []
     for kc in p.get("key_concepts", []):
@@ -44,6 +47,7 @@ def known_terms(ctx: Ctx) -> list[str]:
 
 
 def postprocess(ctx: Ctx, rid: str, fields_out: dict, text: str, src_node: str) -> tuple[dict, list]:
+    """Normalize extracted fields and attach source evidence to reported values."""
     spec = {f["name"]: f for f in ctx.topic["extraction_fields"]}
     evidence = []
     clean = {}
@@ -130,6 +134,7 @@ _NUMWORD = re.compile(r"\b(" + "|".join(_TENS) + r")(?:[- ](" + "|".join(w for w
 
 
 def _words_to_digits(m: re.Match) -> str:
+    """Convert a matched number word up to ninety-nine to digits."""
     tens, unit, single = m.group(1), m.group(2), m.group(3)
     if single:
         return str(_UNITS[single.lower()])
@@ -176,6 +181,7 @@ def cover_numbers(item: dict, cites: list, text: str) -> list:
     added, uncovered = [], []
 
     def place(rx, texts):
+        """Find a value in cited evidence or add its unique source sentence."""
         nonlocal cited_text
         if rx.search(cited_text):
             return True
@@ -199,6 +205,7 @@ def cover_numbers(item: dict, cites: list, text: str) -> list:
 
 
 def context_budget(ctx: Ctx) -> int:
+    """Return the configured source-text character budget."""
     return int(ctx.cfg["pipeline"]["context_chars"])
 
 
@@ -249,6 +256,7 @@ def _merge(ctx: Ctx, rid: str, outs: list[dict], text: str) -> tuple[dict, list]
 
 
 def _protocol(st) -> dict:
+    """Return the stored protocol data or an empty mapping."""
     return (st.get("protocol") or {}).get("data") or {}
 
 
@@ -349,6 +357,7 @@ def recheck_eligibility(ctx: Ctx, rid: str, doubt: dict) -> str:
 
 
 def extract_one(ctx: Ctx, rid: str) -> dict:
+    """Extract one study's values, attach evidence, and preserve human edits."""
     st = ctx.store
     text, kind = st.text_of(rid)
     src_node = f"ft:{rid}" if st.get(f"ft:{rid}") else f"rec:{rid}"
@@ -360,6 +369,7 @@ def extract_one(ctx: Ctx, rid: str) -> dict:
     mode, merged, lookups = "single", [], []
 
     def ask(msgs):     # pipeline.evidence_locator: the extractor may look up sentences anywhere in the paper
+        """Ask the extractor, optionally recording its evidence-tool lookups."""
         if not ctx.cfg["pipeline"].get("evidence_locator"):
             return ctx.writer.chat(msgs, tag="extract", schema=schema)
         from .. import tools
@@ -434,6 +444,7 @@ def source_changed(st, node_id: str) -> bool:
 
 
 def extract_all(ctx: Ctx, only: list[str] | None = None) -> int:
+    """Extract selected studies or included studies needing extraction."""
     st = ctx.store
     rids = only or [rid for rid in st.included_ids() if (st.get(f"ext:{rid}") or {}).get("status") != "active"
                     or source_changed(st, f"ext:{rid}")]                 # not extracted, cleared, or the text changed
@@ -444,6 +455,7 @@ def extract_all(ctx: Ctx, only: list[str] | None = None) -> int:
 
 
 def table_text(ctx: Ctx, rids: list[str] | None = None, with_quotes: bool = False) -> str:
+    """Format active study extractions, optionally including evidence quotes."""
     st = ctx.store
     rids = rids if rids is not None else st.included_ids()
     spec = {f["name"]: f for f in ctx.topic.get("extraction_fields") or []}

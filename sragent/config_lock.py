@@ -33,6 +33,7 @@ LOCKED = (
 STAGE_STARTED = {s.key: s.started for s in stagespec.STAGES if s.llm}
 
 
+# Compare resolved model settings, including inherited defaults, rather than raw YAML.
 def cell(cfg: dict, stage: str, role: str) -> dict:
     """What is fixed of one model cell: provider, model and reasoning effort as they resolve."""
     from .config import model_for
@@ -40,19 +41,24 @@ def cell(cfg: dict, stage: str, role: str) -> dict:
     return {"provider": c.get("provider"), "model": c.get("model"), "reasoning_effort": c.get("reasoning_effort")}
 
 
+# Record every role belonging to a started stage under its dotted config key.
 def cells(cfg: dict, stage: str) -> dict:
     """The fixed cells of a started stage, keyed models.<stage>.<role>."""
     return {f"models.{stage}.{r}": cell(cfg, stage, r) for r in stagespec.roles_of(stage)}
 
 
+# Stage outputs determine when their model choices become fixed.
 def started_stages(store) -> list[str]:
+    """Identify stages whose first output fixes their model settings."""
     return [s for s, f in STAGE_STARTED.items() if f(store)]
 
 
 class ConfigChanged(Exception):
     """The config differs from the settings recorded when the review started."""
 
+    # Keep the structured differences available to CLI and UI callers.
     def __init__(self, changes: list[dict], run_dir=None):
+        """Describe the recorded settings that differ from the current config."""
         self.changes, self.run_dir = changes, run_dir
         keys = ", ".join(c["key"] for c in changes)
         super().__init__(
@@ -62,7 +68,9 @@ class ConfigChanged(Exception):
             "it is recorded and shown in the report and evaluations).")
 
 
+# Missing intermediate mappings are treated as absent values.
 def _get(cfg: dict, dotted: str):
+    """Look up a nested config value by its dotted key."""
     cur = cfg
     for part in dotted.split("."):
         if not isinstance(cur, dict):
@@ -71,6 +79,7 @@ def _get(cfg: dict, dotted: str):
     return cur
 
 
+# Normalize values to JSON-compatible data before storing and comparing them.
 def locked_values(cfg: dict, stages=()) -> dict:
     """The review-defining settings as plain JSON values (the effective value where a default applies),
     plus the model cells of each given (started) stage."""
@@ -78,22 +87,28 @@ def locked_values(cfg: dict, stages=()) -> dict:
     for k in LOCKED:
         v = _get(cfg, k)
         if k == "topic.screening_rules" and v is None:
+            # An omitted rule list means the built-in rules, not an empty list.
             from .rules import DEFAULT_RULES
             v = list(DEFAULT_RULES)
         out[k] = json.loads(json.dumps(v, default=str))
     return out
 
 
+# Only stages already recorded in the lock are checked for model changes.
 def _stages(recorded: dict) -> list[str]:
+    """Find stages whose model cells are present in the recorded settings."""
     return list(dict.fromkeys(k.split(".")[1] for k in recorded if k.startswith("models.")))
 
 
+# Compare recorded keys rather than locking stages that have not started yet.
 def diff(recorded: dict, cfg: dict) -> list[dict]:
+    """Compare recorded review settings and started-stage models with the current config."""
     now = locked_values(cfg, _stages(recorded))
     keys = [k for k in LOCKED if k in recorded] + [k for k in now if k.startswith("models.") and k in recorded]
     return [{"key": k, "old": recorded.get(k), "new": now[k]} for k in keys if recorded.get(k) != now[k]]
 
 
+# Refuse changed settings before work can mix outputs from different designs.
 def check(cfg: dict, store, run_dir=None) -> None:
     """Raise ConfigChanged when a started review's config no longer matches what it started with."""
     rec = (store.meta.get("config_lock") or {}).get("values")
@@ -103,6 +118,7 @@ def check(cfg: dict, store, run_dir=None) -> None:
             raise ConfigChanged(ch, run_dir)
 
 
+# Preserve earlier settings while adding model cells as stages begin.
 def record_if_new(cfg: dict, store) -> None:
     """Called on every save: the first save of a review records its settings, and the first save after a
     stage has started records that stage's model cells."""
@@ -114,6 +130,7 @@ def record_if_new(cfg: dict, store) -> None:
         lock["values"].update(cells(cfg, s))
 
 
+# Acceptance is explicit and leaves an audit trail explaining the change.
 def accept(ctx, reason: str, actor: str = "user") -> list[dict]:
     """Accept the current config on purpose: record what changed and why, then continue with it."""
     from . import provenance
@@ -126,6 +143,7 @@ def accept(ctx, reason: str, actor: str = "user") -> list[dict]:
     ch = diff(rec, ctx.cfg)
     if not ch:
         return []
+    # Save the old and new values before replacing the baseline lock.
     entry = {"ts": time.time(), "actor": actor, "reason": reason, "changes": copy.deepcopy(ch)}
     ctx.store.meta.setdefault("config_changes", []).append(entry)
     ctx.store.meta["config_lock"] = {"recorded": time.time(), "values": locked_values(ctx.cfg, _stages(rec))}
@@ -135,6 +153,7 @@ def accept(ctx, reason: str, actor: str = "user") -> list[dict]:
     return ch
 
 
+# Most stores put metadata near the front; fall back to parsing the whole file.
 def read_meta(store_path) -> dict:
     """store.json's meta without parsing the (large) nodes: it is written first."""
     from pathlib import Path
@@ -155,6 +174,7 @@ def read_meta(store_path) -> dict:
         return {}
 
 
+# An unstarted run has no recorded configuration to compare.
 def pending(cfg: dict, run_dir) -> list[dict]:
     """Changes not yet accepted for the review in run_dir ([] when it has not started)."""
     from pathlib import Path
@@ -162,6 +182,7 @@ def pending(cfg: dict, run_dir) -> list[dict]:
     return diff(rec, cfg) if rec else []
 
 
+# Reports show the recorded writer for started stages, not a later configuration.
 def models_by_stage(cfg: dict, store) -> list[tuple[str, str]]:
     """[(stages, "writer model (effort)")] grouped: the writer each started stage ran with (as recorded when it
     started), else the configured one."""
@@ -175,11 +196,15 @@ def models_by_stage(cfg: dict, store) -> list[tuple[str, str]]:
     return [(", ".join(v), k) for k, v in groups.items()]
 
 
+# Expose a copy of the list so callers do not replace the stored collection.
 def changes(store) -> list[dict]:
+    """Return accepted configuration changes recorded for the review."""
     return list(store.meta.get("config_changes") or [])
 
 
+# Flatten multiline values before placing them in a compact display.
 def short(v, n: int = 160) -> str:
+    """Format a configuration value as a compact single-line summary."""
     s = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
     s = " ".join(str(s).split())
     return s if len(s) <= n else s[: n - 1] + "…"

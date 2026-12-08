@@ -10,6 +10,7 @@ BASE = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 
 
 def pmcid_for(pmid: str = "", doi: str = "") -> str:
+    """Look up a PMC identifier using a PMID when supplied, otherwise a DOI."""
     q = f"EXT_ID:{pmid} AND SRC:MED" if pmid else f'DOI:"{doi}"'
     d = http.get(f"{BASE}/search", {"query": q, "format": "json", "resultType": "lite", "pageSize": 1}) or {}
     res = (d.get("resultList") or {}).get("result") or []
@@ -19,6 +20,7 @@ def pmcid_for(pmid: str = "", doi: str = "") -> str:
 
 
 def _txt(el) -> str:
+    """Flatten an XML element's text and normalize its whitespace."""
     return re.sub(r"\s+", " ", "".join(el.itertext())).strip()
 
 
@@ -73,6 +75,7 @@ def _walk(el, out: list[str], cur: list[str]):
 
 
 def supplements(root) -> list[dict]:
+    """Collect supplementary-file links and captions from a JATS article."""
     out = []
     for sm in root.iter():
         if sm.tag.split("}")[-1] == "supplementary-material":
@@ -107,6 +110,7 @@ def _efetch_xml(pmcid: str) -> str | None:
 
 
 def fulltext(pmcid: str, max_chars: int = 400000) -> str:
+    """Retrieve and flatten a PMC article, using NCBI when Europe PMC fails."""
     if not pmcid:
         return ""
     try:

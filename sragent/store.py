@@ -33,6 +33,7 @@ from typing import Any, Iterable
 
 
 def _write_atomic(path: Path, write, backup: bool = False) -> None:
+    """Write and sync a temporary file before replacing the stored snapshot."""
     tmp = path.with_name(path.name + f".tmp-{os.getpid()}")
     try:
         with open(tmp, "w") as f:
@@ -48,14 +49,17 @@ def _write_atomic(path: Path, write, backup: bool = False) -> None:
 
 
 def record_of(st, rid: str) -> dict:
+    """Return a study's bibliographic record data, or an empty mapping."""
     return (st.get(f"rec:{rid}") or {}).get("data", {})
 
 
 def criteria_by_id(st) -> dict:
+    """Index the stored protocol's eligibility criteria by ID."""
     return {c["id"]: c for c in (st.get("protocol") or {}).get("data", {}).get("criteria", [])}
 
 
 def study_of(node_id: str) -> str | None:
+    """Extract the study ID from a study-specific graph node ID."""
     if ":" in node_id:
         kind, rest = node_id.split(":", 1)
         if kind in {"rec", "screen", "elig", "ft", "ext", "rob"}:
@@ -65,6 +69,7 @@ def study_of(node_id: str) -> str | None:
 
 class ReviewStore:
     def __init__(self, run_dir: str | Path | None = None):
+        """Initialize a review graph, change log, indexes, and synchronization locks."""
         self.run_dir = Path(run_dir) if run_dir else None
         self.nodes: dict[str, dict] = {}
         self.changelog: list[dict] = []
@@ -168,9 +173,11 @@ class ReviewStore:
         return n
 
     def _dep_versions(self, deps: list[str]) -> dict[str, int]:
+        """Capture current versions of dependencies that exist in the store."""
         return {d: self.nodes[d]["version"] for d in deps if d in self.nodes}
 
     def _index(self, node_id: str, before: list[str], after: list[str]) -> None:
+        """Keep the dependency-to-children index in sync when a node's edges change."""
         for d in set(before) - set(after):
             self._children.get(d, set()).discard(node_id)
         for d in set(after) - set(before):
@@ -192,6 +199,7 @@ class ReviewStore:
         return node
 
     def set_status(self, node_id: str, status: str, actor="agent", reason=""):
+        """Change and log a node's status, refreshing the cohort when needed."""
         n = self.nodes[node_id]
         if n["status"] != status:
             self._log("status", node_id, actor, reason, n["status"], status)
@@ -213,6 +221,7 @@ class ReviewStore:
             return f"F{self.meta['flag_seq']}"
 
     def flag(self, node_id: str, text: str, actor="user", source="feedback") -> dict:
+        """Attach and log a new open flag on a node."""
         f = {"id": self._next_flag_id(), "text": text,
              "status": "open", "actor": actor, "source": source, "ts": time.time()}
         self.nodes[node_id]["flags"].append(f)
@@ -220,6 +229,7 @@ class ReviewStore:
         return f
 
     def resolve_flag(self, node_id: str, flag_id: str, resolution: str, actor="agent"):
+        """Resolve matching node flags and record the resolution."""
         for f in self.nodes[node_id]["flags"]:
             if f["id"] == flag_id:
                 f["status"] = "resolved"
@@ -262,9 +272,11 @@ class ReviewStore:
         return self._last.get(node_id) if node_id else None
 
     def get(self, node_id: str) -> dict | None:
+        """Return a node by ID, or None if absent."""
         return self.nodes.get(node_id)
 
     def by_type(self, ntype: str, active_only: bool = False) -> list[dict]:
+        """Return nodes of a type in ID order, optionally restricting to active nodes."""
         out = [n for n in self.nodes.values() if n["type"] == ntype]
         if active_only:
             out = [n for n in out if n["status"] == "active"]
@@ -272,9 +284,11 @@ class ReviewStore:
 
     # ------------------------------------------------------------ graph
     def children(self, node_id: str) -> list[str]:
+        """Return IDs of nodes directly depending on this node."""
         return sorted(self._children.get(node_id, ()))
 
     def descendants(self, node_id: str) -> list[str]:
+        """Return all nodes reachable through downstream dependency edges."""
         seen, q = set(), deque([node_id])
         while q:
             cur = q.popleft()
@@ -321,6 +335,7 @@ class ReviewStore:
 
     @classmethod
     def load(cls, path: str | Path) -> "ReviewStore":
+        """Load a persisted graph and change log, then rebuild its indexes."""
         path = Path(path)
         s = cls(path.parent)
         d = json.loads(path.read_text())
@@ -336,6 +351,7 @@ class ReviewStore:
         return s
 
     def clone(self) -> "ReviewStore":
+        """Create an isolated graph copy that cannot overwrite its source folder."""
         s = ReviewStore(self.run_dir)
         s.copied_from = self.copied_from | ({Path(self.run_dir).resolve()} if self.run_dir else set())
         s.nodes = copy.deepcopy(self.nodes)

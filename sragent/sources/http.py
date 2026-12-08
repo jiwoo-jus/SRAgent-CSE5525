@@ -22,6 +22,7 @@ UA = "sragent/0.1 (systematic review research prototype)"
 
 
 def init_cache(cache_dir: str | Path):
+    """Initialize the shared cache used for public API responses."""
     global _cache
     _cache = DiskCache(Path(cache_dir) / "http_cache.sqlite")
 
@@ -38,6 +39,7 @@ def get(url: str, params: dict | None = None, *, as_json: bool = True, timeout: 
     host = url.split("/")[2]
     err = None
     for attempt in range(retries + 1):
+        # Serialize the per-host timing check so concurrent workers respect the same rate limit.
         with _lock:
             wait = RATE.get(host, 0.05) - (time.time() - _last.get(host, 0))
             if wait > 0:

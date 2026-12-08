@@ -56,6 +56,7 @@ _RUNS_DIR = None   # set by run(): <eval run>/claim2_runs
 
 
 def _sub_ctx(ctx: Ctx, store, sub: str) -> Ctx:
+    """Clone a store into an isolated evaluation run directory."""
     rd = (_RUNS_DIR or ctx.run_dir / "eval" / "claim2_runs") / sub
     rd.mkdir(parents=True, exist_ok=True)
     s = store.clone()
@@ -64,6 +65,7 @@ def _sub_ctx(ctx: Ctx, store, sub: str) -> Ctx:
 
 
 def _view(n: dict | None):
+    """Represent a node by its editable data or inactive status."""
     if n is None:
         return None
     if n["status"] != "active":
@@ -72,10 +74,12 @@ def _view(n: dict | None):
 
 
 def _cites(st, rid):
+    """Find active synthesis nodes citing a study."""
     return [n["id"] for n in st.by_type("synthesis", active_only=True) if rid in n["data"]["cites"]]
 
 
 def _propagate_into_synthesis(c: Ctx, src_id: str, before, after, rid: str):
+    """Apply a planted source change to statements citing the study."""
     cs = {"id": "corruption", "changes": []}
     for sid in _cites(c.store, rid):
         feedback._revise_dependent(c, cs, sid, src_id, before, after, tp="corrupt")
@@ -84,6 +88,7 @@ def _propagate_into_synthesis(c: Ctx, src_id: str, before, after, rid: str):
 
 # ------------------------------------------------------------------ case builders
 def build_A(ctx: Ctx, rnd: random.Random, rid: str) -> dict | None:
+    """Build a corrupted extraction-value case with downstream synthesis changes."""
     st = ctx.store
     n = st.get(f"ext:{rid}")
     if not n:
@@ -92,6 +97,7 @@ def build_A(ctx: Ctx, rnd: random.Random, rid: str) -> dict | None:
     # the number must be this study's own: in a statement that cites it and in no other included study's data,
     # otherwise the statement keeps it (rightly) when this study's value changes and the corruption never shows
     def own(num: str, field: str) -> bool:   # not reported by another included study in the same item
+        """Check that the value is absent from other included studies' same field."""
         others = " ".join(str(st.get(f"ext:{o}")["data"]["fields"].get(field, {}).get("value", ""))
                           for o in st.included_ids() if o != rid and st.get(f"ext:{o}"))
         return not re.search(r"(?<![\w.])" + re.escape(num) + r"(?![\w])", others)
@@ -129,6 +135,7 @@ def build_A(ctx: Ctx, rnd: random.Random, rid: str) -> dict | None:
 
 
 def build_B(ctx: Ctx, rid: str) -> dict | None:
+    """Build a case where an eligible study was wrongly excluded."""
     from .inject import inject_eligibility
     c = _sub_ctx(ctx, ctx.store, f"B_{rid}_build")
     e = inject_eligibility(c, rid, structural=True)
@@ -143,6 +150,7 @@ def build_B(ctx: Ctx, rid: str) -> dict | None:
 
 
 def build_C(ctx: Ctx, rid: str) -> dict | None:
+    """Build a case where an eligible paper and its outputs are missing."""
     st = ctx.store
     rec = st.get(f"rec:{rid}")
     if not rec or not rec["data"].get("pmid"):
@@ -160,6 +168,7 @@ def build_C(ctx: Ctx, rid: str) -> dict | None:
 
 
 def build_D(ctx: Ctx, rnd: random.Random, rid: str) -> dict | None:
+    """Build a false-feedback case against a source-supported extraction."""
     st = ctx.store
     n = st.get(f"ext:{rid}")
     if not n:
@@ -178,6 +187,7 @@ def build_D(ctx: Ctx, rnd: random.Random, rid: str) -> dict | None:
 
 
 def build_E(ctx: Ctx, rnd: random.Random, labels: dict, used: set) -> dict | None:
+    """Build a request to add a known ineligible paper."""
     st = ctx.store
     cands = [n["id"].split(":", 1)[1] for n in selection.study_nodes(st)
              if n["data"]["decision"] == "exclude" and st.get(f"rec:{n['id'].split(':', 1)[1]}")["data"].get("pmid")
@@ -197,6 +207,7 @@ def build_E(ctx: Ctx, rnd: random.Random, labels: dict, used: set) -> dict | Non
 
 # ------------------------------------------------------------------ gold agreement / source checks
 def source_check(ctx: Ctx, judge: Judge, store, rid: str, field: str, value: str, meta: dict) -> dict:
+    """Ask the judge whether an extracted value is supported by its source."""
     from ..evidence import packed
     text, kind = store.text_of(rid)
     desc = next((f["description"] for f in ctx.topic["extraction_fields"] if f["name"] == field), "")
@@ -228,6 +239,7 @@ def gold_agreement(ctx: Ctx, judge: Judge, case: dict, R0, labels: dict) -> None
 
 # ------------------------------------------------------------------ scoring
 def score_case(ctx: Ctx, judge: Judge, case: dict, R0, R1, R2, cs: dict, cond: str) -> dict:
+    """Score target recovery, downstream effects, and false feedback handling."""
     t = case["type"]
     rid = case["rid"]
     res = {"case": case["id"], "type": t, "condition": cond, "verdict": cs.get("verdict"),
@@ -347,6 +359,7 @@ def compact_table(store, rids: list[str], max_each: int = 350) -> str:
 
 
 def contradictions(ctx: Ctx, judge: Judge, R, rid: str, slice_ids: list[str], meta: dict) -> dict:
+    """Judge contradictions in a selected slice of the revised synthesis."""
     stmts = [R.get(s) for s in slice_ids if R.get(s) and R.get(s)["status"] == "active"]
     if not stmts:
         return {"contradictions": 0, "contradictions_detail": []}
@@ -418,6 +431,7 @@ def run(ctx: Ctx, judge: Judge, out_dir, n_per_type: int = 1, labels: dict | Non
     n_have = lambda t: sum(1 for c in cases if c["type"].startswith(t))
 
     def record(case: dict):   # saved the moment it is built: an interrupted build loses nothing
+        """Check a built case against gold and persist its store and metadata."""
         gold_agreement(ctx, judge, case, R0, labels)
         r1_dir.mkdir(exist_ok=True)
         case["R1"].save(r1_dir / f"{case['id']}.json")
@@ -460,6 +474,7 @@ def run(ctx: Ctx, judge: Judge, out_dir, n_per_type: int = 1, labels: dict | Non
 
 
 def _execute(ctx: Ctx, judge: Judge, out_dir, cases: list[dict], repeats: int, r0_path, done_runs: list[dict]) -> dict:
+    """Run and score unfinished case-condition repeats, persisting progress."""
     R0 = ctx.store
 
     conds = {"A": [("local_edit", True, False), ("dependency_aware", True, True)],
@@ -502,6 +517,7 @@ def _execute(ctx: Ctx, judge: Judge, out_dir, cases: list[dict], repeats: int, r
 
 
 def design(results: dict) -> dict:
+    """Summarize unique cases, gold checks, and experiment repeats."""
     cases = results["cases"]
     from collections import Counter
     return {"unique_cases": len(cases), "unique_papers": len({c["rid"] for c in cases}),
@@ -514,9 +530,11 @@ def design(results: dict) -> dict:
 
 
 def paired_analysis(runs: list[dict]) -> dict:
+    """Compare conditions using per-case averages over primary repeats."""
     from .stats import paired
     out = {}
     def unit(cond, key, types):
+        """Average a selected metric per eligible case for one condition."""
         acc = {}
         for r in runs:
             if r.get("condition") == cond and r["type"][0] in types and r.get("primary", True) and "error" not in r:
@@ -537,6 +555,7 @@ def paired_analysis(runs: list[dict]) -> dict:
 
 
 def _acc(runs, cond):
+    """Average false-feedback acceptance per primary case in a condition."""
     acc = {}
     for r in runs:
         if r.get("condition") == cond and r["type"][0] == "D" and r.get("primary", True) and "error" not in r:
@@ -545,6 +564,7 @@ def _acc(runs, cond):
 
 
 def aggregate(runs: list[dict], primary_only: bool = True) -> dict:
+    """Aggregate successful case outcomes by type and experimental condition."""
     agg = {}
     if primary_only:
         runs = [r for r in runs if r.get("primary", True)]

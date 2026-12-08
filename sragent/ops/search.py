@@ -5,6 +5,7 @@ from . import operation
 
 
 def _protocol(ctx):
+    """Get the protocol for search planning, refusing missing or completed searches."""
     p = (ctx.store.get("protocol") or {}).get("data")
     if not p:
         raise ValueError("draft the protocol first")

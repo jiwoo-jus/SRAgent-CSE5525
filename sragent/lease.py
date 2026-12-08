@@ -20,20 +20,26 @@ from pathlib import Path
 _held: dict[str, tuple] = {}     # run_dir -> (open file, depth): re-entrant within one process
 
 
+# All callers use the same lease file under the run directory.
 def _path(run_dir) -> Path:
+    """Create the run directory if needed and return its lease file path."""
     p = Path(run_dir)
     p.mkdir(parents=True, exist_ok=True)
     return p / ".lease"
 
 
+# Holder text is informational; failure to read it does not imply a free lock.
 def holder(run_dir) -> str:
+    """Read the recorded lease holder, or an empty string if unavailable."""
     try:
         return _path(run_dir).read_text().strip()
     except OSError:
         return ""
 
 
+# Reentrant acquisitions share a file lock and count releases in this process.
 def try_acquire(run_dir) -> bool:
+    """Try to acquire the run's advisory lock, counting reentrant acquisitions."""
     key = str(Path(run_dir).resolve())
     if key in _held:
         f, n = _held[key]
@@ -41,6 +47,7 @@ def try_acquire(run_dir) -> bool:
         return True
     f = open(_path(run_dir), "a+")
     try:
+        # Nonblocking acquisition lets UI callers queue work rather than wait.
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         f.close()
@@ -53,6 +60,7 @@ def try_acquire(run_dir) -> bool:
     return True
 
 
+# CLI callers can wait indefinitely or fail after a caller-supplied timeout.
 def acquire(run_dir, timeout: float | None = None, say=print) -> None:
     """Wait for the run folder (timeout None: as long as it takes)."""
     t0, told = time.time(), False
@@ -65,7 +73,9 @@ def acquire(run_dir, timeout: float | None = None, say=print) -> None:
         time.sleep(0.5)
 
 
+# Do not unlock the file until the outermost acquisition is released.
 def release(run_dir) -> None:
+    """Release one acquisition and unlock the file at the outermost release."""
     key = str(Path(run_dir).resolve())
     if key not in _held:
         return

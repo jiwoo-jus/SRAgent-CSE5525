@@ -24,10 +24,12 @@ except ImportError:  # pragma: no cover
 
 
 def _ntitle(t: str) -> str:
+    """Normalize a title for duplicate comparisons."""
     return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
 
 
 def dedup(records: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Keep the first record per identifier or near-matching title and explain duplicates."""
     keep, dups = [], []
     seen_pmid, seen_doi, titles = {}, {}, []
     for r in records:
@@ -56,6 +58,7 @@ def dedup(records: list[dict]) -> tuple[list[dict], list[dict]]:
 
 
 def build_query(ctx: Ctx, protocol: dict) -> dict:
+    """Ask the stage model for a query using protocol concepts and validated synonyms."""
     syn_lines = []
     for kc in protocol.get("key_concepts", []):
         v = kc.get("validation") or {}
@@ -87,6 +90,7 @@ def strategy_meta(st) -> dict:
 
 
 def _syn_lines(protocol: dict) -> str:
+    """Format protocol concept validations and synonyms for search prompts."""
     out = []
     for kc in protocol.get("key_concepts", []):
         v = kc.get("validation") or {}
@@ -186,6 +190,7 @@ def confirm_query(ctx: Ctx, query: str, note: str = "") -> dict:
 
 
 def search(ctx: Ctx, protocol: dict) -> list[dict]:
+    """Run the search or import records, deduplicate them, and store the results."""
     src = ctx.topic.get("records", {})
     kind = src.get("source", "pubmed")
     from .. import state

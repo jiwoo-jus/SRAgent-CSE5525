@@ -38,6 +38,7 @@ _ERRATUM = re.compile(r"^\s*(correction|erratum|corrigendum|retraction|retracted
 
 
 def classify(rec: dict, key_terms: list[str], enabled: list[str]) -> tuple[str, str] | None:
+    """Return the first enabled exclusion rule and its reason, if one matches."""
     title = (rec.get("title") or "").strip()
     abstract = (rec.get("abstract") or "").strip()
     ptypes = {p.lower() for p in rec.get("pub_types") or []}
@@ -72,6 +73,7 @@ def classify(rec: dict, key_terms: list[str], enabled: list[str]) -> tuple[str, 
 
 
 def key_terms(protocol: dict) -> list[str]:
+    """Collect drug and disease concepts and synonyms used by screening rules."""
     out = []
     for kc in protocol.get("key_concepts", []):
         if kc.get("kind") in ("drug", "disease"):
@@ -81,6 +83,7 @@ def key_terms(protocol: dict) -> list[str]:
 
 
 def enabled_rules(ctx) -> list[str]:
+    """Return topic-specific rules, or the default rules when unspecified."""
     r = ctx.topic.get("screening_rules")
     return DEFAULT_RULES if r is None else list(r)
 

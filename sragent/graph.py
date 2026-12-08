@@ -123,11 +123,13 @@ def sync_settings(store, cfg: dict, actor: str = "config") -> list[str]:
 
 
 def field_deps(cfg: dict) -> list[str]:
+    """List extraction-field setting nodes and the review question dependency."""
     return [f"field:{f['name']}" for f in (cfg.get("topic") or {}).get("extraction_fields") or []
             if isinstance(f, dict) and f.get("name")] + ["cfg:question"]
 
 
 def domain_deps(cfg: dict) -> list[str]:
+    """List configured risk-of-bias domain and tool setting nodes."""
     return [f"dom:{d['name']}" for d in (cfg.get("topic") or {}).get("rob_domains") or []
             if isinstance(d, dict) and d.get("name")] + ["cfg:rob_tool"]
 
@@ -143,6 +145,7 @@ def human_pinned(node: dict) -> bool:
 
 
 def _protocol_for_search(d: dict):
+    """Select the protocol fields that affect the search."""
     return {k: d.get(k) for k in ("question", "pico", "key_concepts")}            # search.build_query, protocol_brief
 
 
@@ -153,10 +156,12 @@ def _row_columns(v: dict):
 
 
 def _extracted_values(d: dict):
+    """Select extraction values and row contents for dependency comparison."""
     return {k: ((v or {}).get("value"), _row_columns(v)) for k, v in (d.get("fields") or {}).items()}    # rob._ext_brief
 
 
 def _extracted_with_quotes(d: dict):
+    """Select extraction values, quotes, and rows for dependency comparison."""
     return {k: ((v or {}).get("value"), (v or {}).get("quote", ""), _row_columns(v))
             for k, v in (d.get("fields") or {}).items()}   # extraction.table_text
 
@@ -176,10 +181,12 @@ def _protocol_content(d: dict):
 
 
 def _protocol_rob(d: dict):
+    """Select the protocol's risk-of-bias definition."""
     return d.get("risk_of_bias")                                                  # rob.definition
 
 
 def _rob_ratings(d: dict):
+    """Select overall and domain judgments used by downstream outputs."""
     return d.get("overall"), [(x.get("domain"), x.get("judgment")) for x in d.get("domains") or []]   # rob.rob_text
 
 
@@ -210,9 +217,11 @@ def data_at(node: dict, version: int) -> dict | None:
 
 
 def _read_part_changed(n: dict, d: dict, seen: int) -> bool:
+    """Check whether the portion of a dependency consumed by this node changed."""
     part = READS.get((n["type"], d["type"])) or (_protocol_content if d["type"] == "protocol" else None)
     old = data_at(d, seen) if part else None
     if old is None:
+        # With no usable comparison or previous version, conservatively report a change.
         return True
     try:
         return part(old) != part(d["data"])
@@ -255,6 +264,7 @@ def stale(store, node_types: Iterable[str] | None = None) -> dict[str, list[dict
 
 
 def stale_summary(store) -> dict:
+    """Count stale nodes by type and report how many are human-pinned."""
     s = stale(store)
     by_type: dict[str, int] = {}
     for nid in s:

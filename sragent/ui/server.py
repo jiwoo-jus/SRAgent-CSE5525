@@ -67,6 +67,7 @@ class App:
     running: "App | None" = None
 
     def __init__(self, config_path: str):
+        """Initialize an app for one run and start its job worker."""
         self.config_path = str(Path(config_path).resolve())
         self.lock = threading.RLock()
         self.job = None
@@ -78,6 +79,7 @@ class App:
         threading.Thread(target=self._worker, daemon=True).start()
 
     def _load(self):
+        """Load the selected run configuration and restore its job history."""
         files = self._config_files()
         self.cfg = load_config(self.config_path)
         self._cfg_mtimes = files
@@ -95,6 +97,7 @@ class App:
         out: dict[str, float] = {}
 
         def walk(p: Path, depth: int = 0):
+            """Record a config file and recursively visit its included files."""
             if str(p) in out or depth > 8 or not p.is_file():
                 return
             out[str(p)] = p.stat().st_mtime
@@ -112,6 +115,7 @@ class App:
         return self.stale or self._config_files() != self._cfg_mtimes
 
     def idle(self) -> bool:
+        """Check whether this app has no job, queued work, or pending answers."""
         return self.job is None and not self.queue and not self.pending_answers
 
     def reload(self):
@@ -122,6 +126,7 @@ class App:
 
     # ------------------------------------------------------------ context (reloaded when the store changes)
     def ctx(self) -> Ctx:
+        """Reload the review context when another writer changes the store."""
         with self.lock:
             sp = self.run_dir / "store.json"
             m = sp.stat().st_mtime if sp.exists() else None
@@ -155,11 +160,13 @@ class App:
         ctx.log(f"[rules] applied {want}: {len(changes)} records excluded by rules")
 
     def saved(self):
+        """Record the current store modification time after saving."""
         sp = self.run_dir / "store.json"
         self._mtime = sp.stat().st_mtime if sp.exists() else None
 
     # ------------------------------------------------------------ job records (global task history)
     def _load_jobs(self) -> list[dict]:
+        """Restore the latest entry per job and mark unfinished jobs interrupted."""
         if not self.jobs_file.exists():
             return []
         last = {}
@@ -176,6 +183,7 @@ class App:
         return sorted(out, key=lambda j: j.get("created") or 0)   # a job record without a timestamp sorts first
 
     def _record(self, spec: dict):
+        """Append a job's current metadata to its history log."""
         self.jobs_file.parent.mkdir(exist_ok=True)
         keep = {k: spec.get(k) for k in ("id", "action", "label", "rid", "target", "step", "status", "created", "started",
                                          "ended", "usd", "returncode", "cmd", "log", "error", "note", "text", "comment_id")}
@@ -186,6 +194,7 @@ class App:
 
     @staticmethod
     def label_for(spec: dict) -> str:
+        """Choose a human-readable label for a job specification."""
         a = spec.get("action")
         if a == "feedback":
             return f"Feedback on {spec.get('target') or 'the review'}: {(spec.get('text') or '')[:60]}"
@@ -213,6 +222,7 @@ class App:
         return {"api": api}
 
     def api_env_abs(self) -> str | None:
+        """Find the configured credentials file and return its absolute path."""
         env = self.cfg["llm_defaults"].get("api_env")
         if not env:
             return None
@@ -224,6 +234,7 @@ class App:
         return None
 
     def models(self) -> dict:
+        """Describe available models, credentials, and current model settings."""
         secrets = load_secrets(self.api_env_abs(), None)
         api = []
         for m in self.catalog.get("api", []):
@@ -248,10 +259,12 @@ class App:
         return {"file": str(path), "endpoints": len(entries), "models": sorted({e["model"] for e in entries})}
 
     def _settings(self) -> dict:
+        """Load saved UI job settings for the current run."""
         p = self.run_dir / "ui_settings.json"
         return json.loads(p.read_text()) if p.exists() else {}
 
     def model_entry(self, sel: dict) -> dict:
+        """Resolve a selected model to catalog metadata or local defaults."""
         if sel.get("provider") == "local":
             return {"provider": "local", "id": sel["model"], "input_per_m": 0.0, "output_per_m": 0.0}
         for m in self.catalog.get("api", []):
@@ -299,6 +312,7 @@ class App:
 
     # ------------------------------------------------------------ jobs
     def submit(self, spec: dict) -> dict:
+        """Record and queue a new background job."""
         spec = {**spec, "id": uuid.uuid4().hex[:8], "status": "queued", "created": time.time()}
         spec["label"] = spec.get("label") or self.label_for(spec)
         # a job carries a model only when the person picked one for that job; otherwise every call follows
@@ -312,6 +326,7 @@ class App:
         return spec
 
     def _write_job_config(self, spec: dict) -> Path:
+        """Write the per-job config layer with selected model overrides."""
         from ..local import endpoint_path
         over: dict = {"include": [self.config_path], "run_dir": str(self.run_dir)}
         api_env = self.api_env_abs()
@@ -330,6 +345,7 @@ class App:
         return p
 
     def _cmd(self, spec: dict, cfgp: Path) -> list[str]:
+        """Build the CLI subprocess command for a queued job."""
         base = [sys.executable, "-m", "sragent.cli"]
         a = spec["action"]
         if a == "feedback":
@@ -347,6 +363,7 @@ class App:
         raise ValueError(a)
 
     def _worker(self):
+        """Run queued jobs one at a time and record their outcomes."""
         while True:
             spec = None
             with self.lock:
@@ -393,6 +410,7 @@ class App:
                 self._drain_answers()
 
     def stop(self):
+        """Request the running job to stop and cancel queued jobs."""
         with self.lock:
             if self.job and self.job.get("pid"):
                 self.job["stop_requested"] = True
@@ -406,6 +424,7 @@ class App:
             self.queue.clear()
 
     def cancel(self, jid: str) -> bool:
+        """Cancel one queued job by ID, returning whether it was found."""
         with self.lock:
             for q in list(self.queue):
                 if q["id"] == jid:
@@ -418,7 +437,9 @@ class App:
         return False
 
     def jobs(self) -> dict:
+        """Return the running, queued, and recent jobs for display."""
         def view(j):
+            """Select job metadata for the UI and resolve its model name."""
             return {k: j.get(k) for k in ("id", "action", "label", "rid", "target", "status", "created", "started", "ended",
                                           "usd", "returncode", "cmd", "error", "note", "text", "budget_stop")} | \
                    {"model": ((j.get("agent") or {}).get("model") if isinstance(j.get("agent"), dict) else j.get("model"))
@@ -430,6 +451,7 @@ class App:
         return {"running": cur, "queued": q, "done": h[::-1][:300], "pending_answers": len(self.pending_answers)}
 
     def job_log(self, jid: str) -> str:
+        """Return the tail of a job's log, or a message if unavailable."""
         for j in ([self.job] if self.job else []) + self.history:
             if j and j["id"] == jid and j.get("log") and Path(j["log"]).exists():
                 return Path(j["log"]).read_text(errors="ignore")[-60000:]
@@ -437,6 +459,7 @@ class App:
         return p.read_text(errors="ignore")[-60000:] if p.exists() else "(no log)"
 
     def job_view(self) -> dict:
+        """Summarize the current and latest jobs with progress and log tails."""
         with self.lock:
             j = dict(self.job) if self.job else None
             last = (self.history or [None])[-1]
@@ -476,6 +499,7 @@ class App:
             lease.release(self.run_dir)
 
     def _drain_held(self):
+        """Apply queued reviewer answers while the run lease is held."""
         from .. import todos
         ctx = self.ctx()
         jobs = []
@@ -566,6 +590,7 @@ class App:
                 return {"ok": False, "message": "A job is running or queued; change the data items when it has finished."}
 
         def clean(items, kinds):
+            """Validate and normalize edited extraction items or quality domains."""
             out, seen = [], set()
             for it in items or []:
                 if not isinstance(it, dict):
@@ -645,6 +670,7 @@ class App:
         written = self.cfg.get("models") or {}
 
         def cell(stage, role):
+            """Describe a model cell's explicit and effective settings."""
             c = model_for(self.cfg, None if stage == "default" else stage, role)
             raw = (written.get(stage) or {}).get(role)
             raw = {"model": raw} if isinstance(raw, str) else dict(raw or {})
@@ -661,6 +687,7 @@ class App:
         return rows
 
     def stage_summary(self) -> str:
+        """Summarize the effective writer models across review stages."""
         ms = list(dict.fromkeys(
             f"{c.get('model')}" + (f" ({c.get('reasoning_effort')})" if c.get("reasoning_effort") else "")
             for c in (model_for(self.cfg, st) for st in MODEL_STAGES if st != stagespec.FEEDBACK)))
@@ -720,6 +747,7 @@ class App:
         return {"ok": True, "changes": ch, "message": f"Accepted {len(ch)} changed setting(s); recorded in provenance.jsonl."}
 
     def human_mode(self) -> str:
+        """Return the review's configured human-involvement mode."""
         from .. import provenance
         return provenance.mode(self.ctx())
 
@@ -961,6 +989,7 @@ class App:
         return out
 
     def state(self) -> dict:
+        """Assemble the current run state, tasks, and status for the UI."""
         from .. import todos
         from ..stages.fulltext import added_files, fulltext_dir, needed_pdfs
         from .steps import steps
@@ -1024,6 +1053,7 @@ class Workspace:
     """The run files the UI can open, each with its own App (made on first use), and the config files."""
 
     def __init__(self, config_path: str | None, configs_dir: str | None = None):
+        """Initialize the configuration library and optionally open a default run."""
         if not configs_dir and config_path:   # the configs/ folder the run file lives in, else ./configs
             parts = Path(config_path).resolve().parts
             if "configs" in parts:
@@ -1036,6 +1066,7 @@ class Workspace:
             self.get(None)   # fail at startup, as before, if the given run file does not load
 
     def _path(self, cfg: str | None) -> Path | None:
+        """Resolve a requested configuration and ensure it is a run file."""
         if not cfg:
             return Path(self.default) if self.default else None
         p = Path(cfg).expanduser()
@@ -1048,6 +1079,7 @@ class Workspace:
         return p
 
     def get(self, cfg: str | None) -> App | None:
+        """Open or reuse an app for a run, reloading changed configuration."""
         p = self._path(cfg)
         if p is None:
             return None
@@ -1067,6 +1099,7 @@ class Workspace:
                 a.stale = True
 
     def configs(self, current: str | None) -> dict:
+        """Build the configuration listing with live job and selection state."""
         out = self.lib.listing()
         live = {a.config_rel: a for a in self.apps.values()}
         cur = None
@@ -1117,11 +1150,14 @@ def _sizes(ctx) -> dict:
 
 
 def make_handler(ws: Workspace):
+    """Build the HTTP request handler bound to a workspace."""
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
+            """Suppress the standard HTTP server's request logging."""
             pass
 
         def _send(self, code: int, body, ctype="application/json"):
+            """Send a non-cacheable response with the requested content type."""
             data = body if isinstance(body, bytes) else (json.dumps(body, default=str).encode()
                                                           if ctype == "application/json" else body.encode())
             self.send_response(code)
@@ -1132,10 +1168,12 @@ def make_handler(ws: Workspace):
             self.wfile.write(data)
 
         def _body(self) -> dict:
+            """Read the request body as JSON."""
             n = int(self.headers.get("Content-Length") or 0)
             return json.loads(self.rfile.read(n) or b"{}")
 
         def _export(self, app: App, name: str, q: dict):
+            """Download a requested review, study, history, or jobs export."""
             from .. import studies
             ctx = app.ctx()
             run = app.run_dir.name
@@ -1164,6 +1202,7 @@ def make_handler(ws: Workspace):
             return self._send(404, {"error": "unknown export"})
 
         def _download(self, text: str, fname: str, ctype: str):
+            """Send a text response as a named downloadable file."""
             data = text.encode()
             self.send_response(200)
             self.send_header("Content-Type", ctype + "; charset=utf-8")
@@ -1173,6 +1212,7 @@ def make_handler(ws: Workspace):
             self.wfile.write(data)
 
         def _app(self, q: dict) -> App:
+            """Resolve the request's run app or reject requests without one."""
             app = ws.get(q.get("config", [None])[0])
             if app is None and len(ws.apps) == 1:       # a link without ?config= while one run is open: that run
                 app = next(iter(ws.apps.values()))
@@ -1181,6 +1221,7 @@ def make_handler(ws: Workspace):
             return app
 
         def do_GET(self):
+            """Serve UI assets and read-only API requests."""
             u = urlparse(self.path)
             path, q = u.path, parse_qs(u.query)
             try:
@@ -1279,6 +1320,7 @@ def make_handler(ws: Workspace):
                 return self._send(500, {"error": str(e)})
 
         def _configs_post(self, path: str, b: dict) -> dict:
+            """Dispatch config checks and edits, notifying the workspace of saves."""
             lib = ws.lib
             if path == "/api/config_check":
                 return lib.check(b.get("path", ""), b.get("text", ""))
@@ -1295,6 +1337,7 @@ def make_handler(ws: Workspace):
             return r
 
         def do_POST(self):
+            """Dispatch UI commands and configuration changes."""
             u = urlparse(self.path)
             path = u.path
             try:
@@ -1359,6 +1402,7 @@ def make_handler(ws: Workspace):
 
 def serve(config_path: str | None, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True,
           configs_dir: str | None = None):
+    """Start the threaded local UI server and optionally open a browser."""
     ws = Workspace(config_path, configs_dir)
     srv = ThreadingHTTPServer((host, port), make_handler(ws))
     url = f"http://{host}:{port}"

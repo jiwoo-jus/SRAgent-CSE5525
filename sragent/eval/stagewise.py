@@ -29,12 +29,14 @@ NOT_VERIFIED = "NR (not verified: the judge did not find this value supported by
 
 
 def _ctx_for(ectx: Ctx, store, d: Path) -> Ctx:
+    """Create an evaluation context using the supplied store and output folder."""
     d.mkdir(parents=True, exist_ok=True)
     store.run_dir = d
     return dataclasses.replace(ectx, store=store, run_dir=d)
 
 
 def build_gold_input_review(ctx: Ctx, ectx: Ctx, out_dir: Path) -> tuple[Ctx, dict]:
+    """Build an isolated review using gold inclusions to evaluate later stages."""
     labels = gold.labels(ctx)
     st = ctx.store.clone()
     sctx = _ctx_for(ectx, st, out_dir)
@@ -71,6 +73,7 @@ def build_gold_input_review(ctx: Ctx, ectx: Ctx, out_dir: Path) -> tuple[Ctx, di
 
 
 def verified_extraction_review(sctx: Ctx, field_labels: dict, out_dir: Path) -> tuple[Ctx, dict]:
+    """Build a synthesis input copy retaining only judge-supported values."""
     st = sctx.store.clone()
     vctx = _ctx_for(sctx, st, out_dir)
     for nid in [k for k in st.nodes if k.startswith("syn:")]:

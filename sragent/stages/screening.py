@@ -34,6 +34,7 @@ from ..selection import OPEN_AT_TA, RETRIEVAL_FAILURES, decision_node, elig_id, 
 
 
 def finalize(decision: str, stage: str, policy: str = "await") -> str:
+    """Translate a criterion decision into the stage-specific review outcome."""
     if stage == "title_abstract":
         return "exclude" if decision == "exclude" else "forward"
     if decision == "uncertain":
@@ -66,6 +67,7 @@ def person_decides(st, rid: str, decision: str, because: list[str], human: dict,
 
 
 def stage_of(n: dict) -> str:
+    """Identify whether a selection node represents full-text or abstract screening."""
     return "full_text" if n["type"] == "eligibility" else "title_abstract"
 
 
@@ -197,6 +199,7 @@ def rule_decision(protocol: dict, assessments: list[dict], stage: str) -> tuple[
             failed.append(cid)
         elif val == "unclear":
             unclear.append(cid)
+    # Alternatives in one group only fail when all have failed and none is deferred.
     for name, members in groups.items():
         vals = [v for _, v in members]
         if "met" in vals:
@@ -215,6 +218,7 @@ def rule_decision(protocol: dict, assessments: list[dict], stage: str) -> tuple[
 
 
 def record_text(rec: dict) -> str:
+    """Format bibliographic details and abstract for title/abstract screening."""
     # NOTE: never include benchmark labels here
     parts = [f"Title: {rec.get('title', '')}"]
     if rec.get("year"):
@@ -465,6 +469,7 @@ def verify_existing(ctx: Ctx, protocol: dict, mode: str = "full_text", only: lis
     ctx.log(f"[screen] second reading of {len(todo)} decisions ({mode})")
 
     def one(rid):
+        """Verify one stored screening decision and update affected outputs."""
         n = decision_node(st, rid)
         d = dict(n["data"])
         stage = stage_of(n)
@@ -495,6 +500,7 @@ def verify_existing(ctx: Ctx, protocol: dict, mode: str = "full_text", only: lis
 
 
 def screen_all(ctx: Ctx, protocol: dict) -> dict:
+    """Apply deterministic rules and screen records lacking an active decision."""
     from .. import rules
     st = ctx.store
     ruled = rules.apply(ctx, protocol)   # obvious exclusions first: no LLM call, no human time
@@ -589,6 +595,7 @@ def retrieve_one(ctx: Ctx, rid: str, refetch: bool = False, processed: set[str] 
 
 
 def _needs_full_text_screen(ctx: Ctx, rid: str) -> bool:
+    """Check whether the current full text still needs an eligibility reading."""
     n = ctx.store.get(elig_id(rid))
     el = (n or {}).get("data") or {}
     return el.get("source_kind") != "fulltext" or bool(el.get("human_decision_pending_fulltext")) or _text_changed(ctx.store, n)
@@ -609,6 +616,7 @@ def review_one(ctx: Ctx, protocol: dict, rid: str, refetch: bool = False) -> str
 
 
 def _forwarded(st) -> list[str]:
+    """List screened records that still need full-text review."""
     return [n["id"].split(":", 1)[1] for n in st.by_type("screen") if needs_fulltext_review(st, n["id"].split(":", 1)[1])]
 
 

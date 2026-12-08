@@ -65,6 +65,7 @@ def cmd_accept_config(args):
 
 
 def cmd_run(args):
+    """Run the requested pipeline portion and print its model cost summary."""
     from . import pipeline
     ctx = _ctx(args, fresh=args.fresh)
     pipeline.run(ctx, until=args.until, stop_after_plan=args.plan_only)
@@ -77,6 +78,7 @@ def cmd_rescreen(args):
 
 
 def cmd_ui(args):
+    """Start the local web interface for the selected configuration."""
     from .ui.server import serve
     serve(args.config, host=args.host, port=args.port, open_browser=not args.no_browser, configs_dir=args.configs)
 
@@ -99,10 +101,12 @@ def cmd_pdfs(args):
 
 
 def cmd_sync(args):
+    """Update outputs affected by changes to the review."""
     _op(args, "update_all", {})
 
 
 def cmd_revalidate(args):
+    """Revalidate extracted biomedical terms."""
     _op(args, "extract.revalidate_terms", {})
 
 
@@ -146,6 +150,7 @@ def cmd_settings(args):
 
 
 def cmd_status(args):
+    """Print review progress, stale outputs, flags, proposals, and costs."""
     from .stages.report import prisma
     ctx = _ctx(args, write=False)
     st = ctx.store
@@ -176,6 +181,7 @@ def cmd_status(args):
 
 
 def cmd_feedback(args):
+    """Submit feedback and print instructions for reviewing a proposal."""
     r = _op(args, "feedback", {"text": args.text, "target": args.target, "pmid": args.pmid, "verify": not args.no_verify,
                                "propagate": not args.local_edit, "auto_accept": args.accept})
     if r.get("status") == "proposed":
@@ -183,23 +189,28 @@ def cmd_feedback(args):
 
 
 def cmd_rerun(args):
+    """Request a fresh or cached rerun of one study step."""
     name = {"screen": "screen.recompute", "extract": "extract.recompute", "rob": "rob.recompute"}[args.step]
     _op(args, name, {"rid": args.rid, "note": args.note or "", "propagate": not args.no_propagate, "fresh": not args.cached})
 
 
 def cmd_propagate(args):
+    """Propose updates downstream of a manually edited node."""
     _op(args, "edit.update_dependents", {"node": args.node, "from_version": args.from_version, "note": args.note or ""})
 
 
 def cmd_accept(args):
+    """Accept the requested change proposal."""
     _op(args, "proposal.accept", {"changeset": args.id})
 
 
 def cmd_reject(args):
+    """Reject the requested change proposal."""
     _op(args, "proposal.reject", {"changeset": args.id, "note": args.note or ""})
 
 
 def cmd_eval(args):
+    """Run an evaluation suite and print its report location and cost."""
     from .eval import run_all
     ctx = _ctx(args)
     R = run_all.run(ctx, args.suite, n_cases=args.n_cases, allow_cache=args.allow_cache, from_run=args.from_run,
@@ -209,18 +220,21 @@ def cmd_eval(args):
 
 
 def cmd_eval_audit(args):
+    """Import a human audit into an evaluation run."""
     from .eval import run_all
     ctx = _ctx(args)
     print(json.dumps(run_all.import_audit(ctx, args.run, args.file, args.labeller), indent=1))
 
 
 def cmd_eval_reading(args):
+    """Import reading-study results into an evaluation run."""
     from .eval import run_all
     ctx = _ctx(args)
     print(json.dumps(run_all.import_reading_study(ctx, args.run, args.file), indent=1, default=str))
 
 
 def cmd_verify_screening(args):
+    """Request a second reading of screening or full-text decisions."""
     if args.mode == "all":
         _op(args, "screen.verify", {"rids": args.rids or None})
     else:
@@ -228,18 +242,22 @@ def cmd_verify_screening(args):
 
 
 def cmd_verify_rob(args):
+    """Request a second reading of risk-of-bias assessments."""
     _op(args, "rob.verify", {"rids": args.rids or None})
 
 
 def cmd_reassess_rob(args):
+    """Redraft risk-of-bias assessments for selected studies."""
     _op(args, "rob.redraft_all", {"rids": args.rids or None})
 
 
 def cmd_fetch_files(args):
+    """Fetch or retain available full-text files."""
     _op(args, "retrieve.fetch", {})
 
 
 def cmd_eval_summary(args):
+    """Print an evaluation summary and optionally append it to a file."""
     from .eval import run_all
     ctx = _ctx(args)
     run_id = args.run or (ctx.run_dir / "eval" / "LATEST_RUN.txt").read_text().strip()
@@ -255,6 +273,7 @@ def cmd_eval_summary(args):
 
 
 def cmd_data(args):
+    """Download and resolve records from a SYNERGY benchmark dataset."""
     from .sources import http, synergy
     http.init_cache(".cache")
     synergy.load(args.synergy, f"data/{args.synergy.lower()}_records.jsonl")
@@ -288,10 +307,12 @@ def cmd_op(args):
 
 
 def main(argv=None):
+    """Parse command-line arguments and dispatch the requested command."""
     ap = argparse.ArgumentParser(prog="sragent", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p):
+        """Add the shared review configuration arguments to a command parser."""
         p.add_argument("--config", required=True)
         p.add_argument("--budget", type=float, default=None, help="override budget.total_usd")
         p.add_argument("--run-dir", default=None, help="override run_dir")
@@ -445,6 +466,7 @@ def main(argv=None):
 
 
 def _short(v):
+    """Format a configuration value for command-line diagnostics."""
     from .config_lock import short
     return short(v)
 

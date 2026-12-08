@@ -33,6 +33,7 @@ API_VERSION = "2025-11-01"
 
 
 def azure_settings(cfg: dict, secrets: dict) -> dict | None:
+    """Resolve Azure parser credentials and analyzer settings, if configured."""
     p = cfg.get("pipeline", {})
     ep = (secrets.get("azure_cu_endpoint") or secrets.get("AZURE_CONTENT_AI_ENDPOINT") or p.get("azure_cu_endpoint") or "").strip()
     key = (secrets.get("azure_cu_key") or secrets.get("AZURE_CONTENT_AI_API_KEY") or "").strip()
@@ -43,6 +44,7 @@ def azure_settings(cfg: dict, secrets: dict) -> dict | None:
 
 
 def azure_analyze(path: Path, az: dict, log=print, timeout_s: int = 600) -> dict:
+    """Submit a document and cache its completed Azure analysis by file digest."""
     cache = path.parent / ".parsed" / f"{path.name}.{file_sha(path)}.{az['analyzer']}.json"
     if cache.exists():
         return json.loads(cache.read_text())
@@ -54,6 +56,7 @@ def azure_analyze(path: Path, az: dict, log=print, timeout_s: int = 600) -> dict
         raise RuntimeError(f"Azure Content Understanding {r.status_code}: {r.text[:300]}")
     loc = r.headers["Operation-Location"]
     t0 = time.time()
+    # The service returns a job URL, not the completed analysis.
     while True:
         time.sleep(2)
         j = requests.get(loc, headers={"Ocp-Apim-Subscription-Key": az["key"]}, timeout=60).json()
@@ -76,6 +79,7 @@ _CHART = re.compile(r"```(chart|mermaid)\n(.*?)```", re.S)
 
 
 def _table_to_text(m: re.Match, cur: str) -> str:
+    """Convert an HTML table to sectioned, pipe-separated text for the model."""
     body = m.group(1)
     cap = re.search(r"<caption>(.*?)</caption>", body, re.S | re.I)
     capt = html.unescape(re.sub(r"<[^>]+>", " ", cap.group(1))).strip() if cap else "Table"
@@ -208,4 +212,5 @@ def parse_file(path: Path, cfg: dict, secrets: dict, llm=None, log=print) -> tup
 
 
 def supplement_files(folder: Path, rid: str) -> list[Path]:
+    """Find nonempty supplementary files named for this record."""
     return sorted(p for p in folder.glob(f"{rid}_supp*") if p.suffix.lower() in (".pdf", ".txt", ".md", ".csv") and p.stat().st_size)

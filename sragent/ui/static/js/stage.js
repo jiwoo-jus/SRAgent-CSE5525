@@ -10,6 +10,7 @@ async function openStage(key, quiet){
   STG.loading = true;
   const d = await api("/api/stage?key=" + encodeURIComponent(key));
   STG.loading = false;
+  // Discard a response for a stage the reviewer has already left.
   if (STG.key !== key) return;
   STG.d = d;
   STG.sel = new Set([...STG.sel].filter(i => d.items[i] && bulkActs(d.items[i]).length));

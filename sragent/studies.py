@@ -24,6 +24,7 @@ GROUPS = ["included", "pending", "excluded"]
 
 
 def links(rec: dict, ft: dict | None = None) -> dict:
+    """Build available external links from the record and retrieved full text."""
     out = {}
     if rec.get("pmid"):
         out["PubMed"] = f"https://pubmed.ncbi.nlm.nih.gov/{rec['pmid']}/"
@@ -39,6 +40,7 @@ def links(rec: dict, ft: dict | None = None) -> dict:
 
 
 def _stage(s):
+    """Translate a screening stage into a display label."""
     return {"title_abstract": "title/abstract", "full_text": "full text", "retrieval": "full-text retrieval"}.get(s, s or "")
 
 
@@ -84,6 +86,7 @@ def status_of(st, rid: str) -> tuple[str, str, str]:
 
 
 def _study_nodes(st, rid):
+    """List existing graph nodes associated with a study."""
     return [f"{k}:{rid}" for k in ("rec", "screen", "ft", "elig", "ext", "rob") if st.get(f"{k}:{rid}")]
 
 
@@ -100,17 +103,19 @@ def _flags_of(st, rid, derived: dict | None = None):
 
 
 def _comments(st, targets: set) -> list[dict]:
+    """Return comments attached to any of the supplied targets."""
     return [c for c in st.meta.get("comments", []) if c["target"] in targets]
 
 
 def studies_list(ctx: Ctx) -> list[dict]:
+    """Summarize every study for the UI, including status, evidence, and flags."""
     st = ctx.store
     cited = {}
     for n in st.by_type("synthesis", active_only=True):
         for c in n["data"]["cites"]:
             cited.setdefault(c, []).append(n["data"]["id"])
     from .attention import by_node
-    derived = by_node(st)
+    derived = by_node(st)  # Compute review-wide attention once, not once per study.
     rows = []
     for n in st.by_type("record"):
         rid = n["id"].split(":", 1)[1]
@@ -138,6 +143,7 @@ def studies_list(ctx: Ctx) -> list[dict]:
 
 
 def diff_summary(ntype: str, before, after) -> list[str]:
+    """Summarize meaningful changes between two versions of an output."""
     if before is None:
         return ["created"]
     if not isinstance(before, dict) or not isinstance(after, dict):
@@ -181,6 +187,7 @@ def diff_summary(ntype: str, before, after) -> list[str]:
 
 
 def _ntype(st, nid):
+    """Get a node's type, falling back to its ID prefix."""
     n = st.get(nid)
     return n["type"] if n else nid.split(":", 1)[0]
 
@@ -247,6 +254,7 @@ def _groups(st, assessments: list[dict], crit: dict) -> list[dict]:
 
 
 def _changesets(ctx: Ctx, rid: str | None = None) -> list[dict]:
+    """Read feedback proposals, optionally filtering to a study."""
     d = ctx.run_dir / "feedback"
     out = []
     if not d.exists():
@@ -271,11 +279,13 @@ def _changesets(ctx: Ctx, rid: str | None = None) -> list[dict]:
 
 
 def _ev(x: dict) -> list[dict]:
+    """Extract abbreviated evidence spans for display."""
     return [{"sid": s.get("sid"), "section": s.get("section"), "text": s.get("text", "")[:500]}
             for s in (x.get("spans") or [])]
 
 
 def study_detail(ctx: Ctx, rid: str, with_text: bool = False) -> dict:
+    """Assemble a study's outputs, evidence, comments, and history."""
     st = ctx.store
     rec = record_of(st, rid)
     if not rec:
@@ -317,6 +327,7 @@ def study_detail(ctx: Ctx, rid: str, with_text: bool = False) -> dict:
         spec = {f["name"]: f for f in ctx.topic.get("extraction_fields") or []}
 
         def _rows(k, v):
+            """Format row-based extraction values when the field uses rows."""
             if not (k in spec and is_rows(spec[k])):
                 return {}
             return {"columns": [c["name"] for c in columns_of(spec[k])],
@@ -352,6 +363,7 @@ def study_detail(ctx: Ctx, rid: str, with_text: bool = False) -> dict:
 
 
 def study_markdown(d: dict) -> str:
+    """Render a study detail view as Markdown."""
     r = d["record"]
     L = [f"# [{d['rid']}] {r.get('title')}", "",
          f"{r.get('authors', '')}. *{r.get('journal', '')}* {r.get('year', '')}.",
@@ -403,6 +415,7 @@ def study_markdown(d: dict) -> str:
 
 
 def to_csv(rows: list[dict]) -> str:
+    """Serialize rows to CSV, encoding nested values as JSON."""
     if not rows:
         return ""
     buf = io.StringIO()
@@ -414,6 +427,7 @@ def to_csv(rows: list[dict]) -> str:
 
 
 def review_export(ctx: Ctx, with_text: bool = False) -> dict:
+    """Assemble a review-wide export with detailed study records."""
     st = ctx.store
     return {"exported": time.time(), "run": ctx.run_dir.name,
             "protocol": (st.get("protocol") or {}).get("data"),
@@ -425,6 +439,7 @@ def review_export(ctx: Ctx, with_text: bool = False) -> dict:
 
 
 def _jsonl(p: Path) -> list[dict]:
+    """Read valid JSON lines from a file, skipping malformed entries."""
     if not p.exists():
         return []
     out = []
@@ -437,6 +452,7 @@ def _jsonl(p: Path) -> list[dict]:
 
 
 def history(ctx: Ctx, limit: int = 400, actor: str = "", q: str = "") -> dict:
+    """Build filtered change history and grouped model usage for the UI."""
     st = ctx.store
     log = [e for e in st.changelog if (not actor or e["actor"] == actor) and (not q or q in e["node"] or q in str(e.get("reason", "")))]
     log = node_history(st, list({e["node"] for e in log}))

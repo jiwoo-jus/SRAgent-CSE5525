@@ -16,6 +16,7 @@ from . import screening
 
 
 def _terms(protocol: dict) -> list[str]:
+    """Choose intervention terms for the citation-chasing prefilter."""
     out = []
     for kc in protocol.get("key_concepts", []):
         if kc.get("kind") == "drug" or kc.get("role") in ("intervention", "exposure"):
@@ -25,6 +26,7 @@ def _terms(protocol: dict) -> list[str]:
 
 
 def snowball(ctx: Ctx, protocol: dict) -> dict:
+    """Find and screen new citations from included studies over configured rounds."""
     st = ctx.store
     p = ctx.cfg["pipeline"]
     if not p.get("citation_chasing", True):

@@ -39,6 +39,7 @@ def endpoint_path(cfg: dict) -> Path:
 
 
 def validate_endpoints(data: dict) -> list[dict]:
+    """Validate endpoint definitions and normalize addresses and pool settings."""
     if not isinstance(data, dict) or not isinstance(data.get('endpoints'), list):
         raise ValueError('Expected a YAML mapping containing an endpoints list')
     out, seen = [], set()
@@ -127,11 +128,13 @@ def write_endpoints(path: Path, entries: list[dict]):
 
 class TunnelManager:
     def __init__(self):
+        """Track SSH tunnels owned by this process and register cleanup."""
         self.lock = threading.Lock()
         self.processes = {}
         atexit.register(self.close)
 
     def url(self, entry: dict, timeout: float) -> str:
+        """Return a direct URL or reuse/start this process's SSH tunnel."""
         if entry.get('url'):
             return entry['url']
         key = entry['_key']
@@ -141,6 +144,7 @@ class TunnelManager:
                 return old[1]
             if old:
                 old[0].wait()
+            # Ask the OS for an available local port for the SSH forward.
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 port = sock.getsockname()[1]
@@ -169,6 +173,7 @@ class TunnelManager:
             return url
 
     def retain(self, keys):
+        """Close owned tunnels whose endpoint keys are no longer retained."""
         with self.lock:
             for key in list(self.processes):
                 if key not in keys:
@@ -182,17 +187,20 @@ class TunnelManager:
                         proc.wait()
 
     def close(self):
+        """Close all owned tunnels and unregister exit cleanup."""
         self.retain(set())
         atexit.unregister(self.close)
 
 
 def _headers(entry, default_key):
+    """Build authorization headers using the endpoint's configured key source."""
     name = entry.get('api_key_env', 'LOCAL_API_KEY')
     key = os.environ.get(name) or default_key or 'EMPTY'
     return {'Authorization': 'Bearer ' + key}
 
 
 def discover(url: str, headers: dict, timeout: float) -> list[str]:
+    """Retrieve served model IDs from a local endpoint."""
     try:
         r = requests.get(url + '/models', headers=headers, timeout=timeout)
         if r.status_code != 200:
@@ -206,6 +214,7 @@ def discover(url: str, headers: dict, timeout: float) -> list[str]:
 
 
 def completion(url: str, headers: dict, payload: dict, timeout: float) -> dict:
+    """Send a local chat completion and distinguish availability from request errors."""
     try:
         r = requests.post(url + '/chat/completions', headers=headers, json=payload, timeout=timeout)
         if r.status_code in (401, 403, 404, 408, 409, 429) or r.status_code >= 500:
@@ -221,6 +230,7 @@ def completion(url: str, headers: dict, payload: dict, timeout: float) -> dict:
 
 class LocalPool:
     def __init__(self, cfg: dict):
+        """Initialize endpoint scheduling, retry settings, and owned tunnels."""
         c = cfg.get('local', {})
         self.path = endpoint_path(cfg).resolve()
         self.interval = max(0.01, float(c.get('poll_interval', 2)))
@@ -238,12 +248,14 @@ class LocalPool:
         self.tunnels = TunnelManager()
 
     def _warn(self, message):
+        """Rate-limit repeated endpoint warnings."""
         now = time.monotonic()
         if now - self.warning_times.get(message, float('-inf')) >= 30:
             LOG.warning('[local] %s', message)
             self.warning_times[message] = now
 
     def _reload(self):
+        """Reload a changed endpoint file while retaining the last valid list."""
         try:
             raw = self.path.read_text()
             if raw == self.raw:
@@ -260,12 +272,14 @@ class LocalPool:
         LOG.info('[local] Loaded %d endpoint(s) from %s', len(entries), self.path)
 
     def _cleanup(self):
+        """Remove inactive endpoint state and tunnels after active work drains."""
         keep = {e['_key'] for e in self.entries if e.get('enabled', True)}
         keep |= {k for k, v in self.states.items() if v['active']}
         self.tunnels.retain(keep)
         self.states = {k: v for k, v in self.states.items() if k in keep}
 
     def snapshot(self):
+        """Return a copy of the current validated endpoint entries."""
         with self.condition:
             self._reload()
             return [dict(e) for e in self.entries]
@@ -320,6 +334,7 @@ class LocalPool:
                     self.condition.notify_all()
 
     def close(self):
+        """Close the pool, wake waiters, and stop owned tunnels."""
         with self.condition:
             self.closed = True
             self.condition.notify_all()
@@ -327,6 +342,7 @@ class LocalPool:
 
 
 def cli_endpoints(args):
+    """Update or inspect the local endpoint list, optionally probing servers."""
     from .config import load_config, load_secrets
     cfg = load_config(args.config)
     path = endpoint_path(cfg)

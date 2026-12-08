@@ -28,6 +28,7 @@ from .common import Judge, short
 
 
 def _extraction(ctx: Ctx, judge: Judge, inc: list[str], max_studies: int | None) -> dict:
+    """Judge extracted values against source texts and group results by author."""
     st = ctx.store
     desc = {f["name"]: f.get("description", "") for f in ctx.topic.get("extraction_fields") or []}
     labels, by_who, by_source = Counter(), {"person": Counter(), "agent": Counter()}, {}
@@ -62,6 +63,7 @@ def _extraction(ctx: Ctx, judge: Judge, inc: list[str], max_studies: int | None)
 
 
 def _rob(ctx: Ctx, inc: list[str]) -> dict:
+    """Summarize assessment evidence and human involvement for included studies."""
     st = ctx.store
     nodes = [st.get(f"rob:{rid}") for rid in inc if st.get(f"rob:{rid}")]
     ev = [e for n in nodes for e in n["evidence"]]
@@ -70,6 +72,7 @@ def _rob(ctx: Ctx, inc: list[str]) -> dict:
 
 
 def run(ctx: Ctx, judge: Judge, max_studies: int | None = None) -> dict:
+    """Evaluate the review's current extraction, bias, and synthesis outputs."""
     inc = ctx.store.included_ids()
     syn = synthesis_eval.run(ctx, judge, {"what": "the review's own synthesis and extraction data, as they stand",
                                           "supplied": False})

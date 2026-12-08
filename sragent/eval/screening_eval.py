@@ -27,6 +27,7 @@ from .. import selection
 
 
 def category(st, rid: str) -> str:
+    """Classify a study's current screening and retrieval outcome for evaluation."""
     n = selection.study_node(st, rid)
     if not n:
         return "not_screened"
@@ -46,6 +47,7 @@ def category(st, rid: str) -> str:
 
 
 def ta_forwarded(st, rid: str) -> bool | None:
+    """Determine whether a study passed title/abstract screening, if screened."""
     n = selection.study_node(st, rid)
     if not n:
         return None
@@ -59,6 +61,7 @@ def ta_forwarded(st, rid: str) -> bool | None:
 
 
 def _conf(rows, pred, total):
+    """Calculate classification metrics and work saved for a row predicate."""
     tp = sum(1 for r in rows if r["gold"] and pred(r))
     fp = sum(1 for r in rows if not r["gold"] and pred(r))
     fn = sum(1 for r in rows if r["gold"] and not pred(r))
@@ -69,6 +72,7 @@ def _conf(rows, pred, total):
 
 
 def end_to_end(ctx: Ctx) -> dict:
+    """Score search and final inclusion against private benchmark labels."""
     st = ctx.store
     labels = gold.labels(ctx)
     s = (st.get("search") or {}).get("data", {})
@@ -119,6 +123,7 @@ def end_to_end(ctx: Ctx) -> dict:
 
 
 def stagewise_screening(ctx: Ctx) -> dict:
+    """Score screening separately using the supplied benchmark candidate pool."""
     st = ctx.store
     labels = gold.labels(ctx)
     rows = []

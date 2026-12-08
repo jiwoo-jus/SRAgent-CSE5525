@@ -5,6 +5,7 @@ function renderNeeds(fromPoll){
   const el = $("#v-needs");
   if (!el || !S) return;
   const ae = document.activeElement;
+  // Polling must not replace a form while the reviewer is typing.
   if (fromPoll && ae && el.contains(ae) && ["INPUT","TEXTAREA","SELECT"].includes(ae.tagName)) return;
   if (fromPoll && unchanged("needs", [S.todos, S.next])) return;
   if (!fromPoll) unchanged("needs", [S.todos, S.next]);
