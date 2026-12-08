@@ -11,10 +11,15 @@ The holder's pid and command are written into the file, so a waiting process can
 """
 from __future__ import annotations
 
-import fcntl
 import os
 import sys
 import time
+
+if os.name == "nt":  # windows
+    import msvcrt
+else:
+    import fcntl
+
 from pathlib import Path
 
 _held: dict[str, tuple] = {}     # run_dir -> (open file, depth): re-entrant within one process
@@ -22,7 +27,6 @@ _held: dict[str, tuple] = {}     # run_dir -> (open file, depth): re-entrant wit
 
 # All callers use the same lease file under the run directory.
 def _path(run_dir) -> Path:
-    """Create the run directory if needed and return its lease file path."""
     p = Path(run_dir)
     p.mkdir(parents=True, exist_ok=True)
     return p / ".lease"
@@ -30,7 +34,6 @@ def _path(run_dir) -> Path:
 
 # Holder text is informational; failure to read it does not imply a free lock.
 def holder(run_dir) -> str:
-    """Read the recorded lease holder, or an empty string if unavailable."""
     try:
         return _path(run_dir).read_text().strip()
     except OSError:
@@ -39,7 +42,6 @@ def holder(run_dir) -> str:
 
 # Reentrant acquisitions share a file lock and count releases in this process.
 def try_acquire(run_dir) -> bool:
-    """Try to acquire the run's advisory lock, counting reentrant acquisitions."""
     key = str(Path(run_dir).resolve())
     if key in _held:
         f, n = _held[key]
@@ -48,7 +50,15 @@ def try_acquire(run_dir) -> bool:
     f = open(_path(run_dir), "a+")
     try:
         # Nonblocking acquisition lets UI callers queue work rather than wait.
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == "nt":  # windows
+            f.seek(0, os.SEEK_END)
+            if f.tell() == 0:
+                f.write("\0")
+                f.flush()
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         f.close()
         return False
@@ -87,6 +97,10 @@ def release(run_dir) -> None:
     try:
         f.seek(0)
         f.truncate()
-        fcntl.flock(f, fcntl.LOCK_UN)
+        if os.name == "nt":  # windows
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_UN)
     finally:
         f.close()
