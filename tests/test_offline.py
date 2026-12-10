@@ -581,6 +581,34 @@ def test_citation_chasing(tmp_path, monkeypatch):
     assert ctx.store.get(f"rec:{added}")["data"]["found_via"]                     # backward / forward, on the record
 
 
+def test_citation_chasing_marks_only(tmp_path, monkeypatch):
+    """citation_chasing_adds_records off: a paper not in the review is not added; one already in it is marked,
+    and the end-to-end evaluation counts it as found by citation chasing."""
+    from sragent import pipeline, state
+    from sragent.sources import openalex, pubmed
+    from sragent.stages import snowball
+    ctx = make_ctx(tmp_path)
+    pipeline.run(ctx, until="eligibility")
+    st = ctx.store
+    old = next(n for n in st.by_type("record") if n["data"].get("pmid"))
+    n_before = len(st.by_type("record"))
+    w = {"id": "https://openalex.org/W1", "referenced_works": ["https://openalex.org/W2", "https://openalex.org/W3"]}
+    new = {"id": "https://openalex.org/W2", "title": "Emicizumab trough levels in a new cohort", "publication_year": 2019,
+           "ids": {}, "doi": "https://doi.org/10.1/new", "abstract_inverted_index": {"Emicizumab": [0], "PK": [1]}}
+    known = {"id": "https://openalex.org/W3", "title": old["data"].get("title"), "publication_year": 2019,
+             "ids": {"pmid": f"https://pubmed.ncbi.nlm.nih.gov/{old['data']['pmid']}"}, "doi": None}
+    monkeypatch.setattr(openalex, "work", lambda pmid="", doi="": w)
+    monkeypatch.setattr(openalex, "works_by_ids", lambda ids: [new, known])
+    monkeypatch.setattr(openalex, "citing", lambda w, max_n=400, until=None: [])
+    monkeypatch.setattr(pubmed, "efetch", lambda pmids: (_ for _ in ()).throw(AssertionError("nothing is fetched")))
+    monkeypatch.setattr(pubmed, "within_dates", lambda pmids, **k: (_ for _ in ()).throw(AssertionError("no date check")))
+    ctx.cfg["pipeline"].update(citation_chasing=True, citation_chasing_adds_records=False)
+    res = snowball.snowball(ctx, st.get("protocol")["data"])
+    sb = state.snowball(st)
+    assert res["added"] == 0 and sb["added"] == [] and len(st.by_type("record")) == n_before
+    assert old["id"].split(":", 1)[1] in sb["also_cited"] and sb["adds_records"] is False and sb["rounds"] == 1
+
+
 def test_config_lock(tmp_path):
     """Review-defining settings are fixed once a review has started; a change must be accepted on purpose."""
     import copy
@@ -982,6 +1010,24 @@ def test_a_persons_eligibility_decision_is_never_overwritten(tmp_path):
     # an explicit re-run a person asked for is the one way to replace it (as a proposal)
     cs = actions.rerun(ctx, "1003", "screen", note="please re-screen")
     assert cs["kind"] == "rerun" and SC(st, "1003")["human_decision"]["decision"] == "include"
+
+
+def test_a_withdrawn_persons_decision_does_not_come_back(tmp_path):
+    """A person's eligibility decision that was withdrawn (its node retired) is not applied again when the agent
+    screens the study: the agent's own decision stands."""
+    from sragent import pipeline, todos
+    from sragent.stages import screening
+    ctx = make_ctx(tmp_path)
+    pipeline.run(ctx)
+    st = ctx.store
+    set_fulltext_decision(st, "1003", decision="awaiting")
+    assert todos.apply(ctx, {"todo_id": "elig:1003", "option": "exclude", "text": ""})["ok"]
+    assert SC(st, "1003")["human_decision"]["decision"] == "exclude"
+    st.set_status("elig:1003", "retired", actor="user", reason="withdrawn")
+    assert screening.needs_fulltext_review(st, "1003")
+    d = screening.screen_one(ctx, st.get("protocol")["data"], "1003", "full_text")
+    assert not d.get("human_decision") and "agent_decision" not in d
+    assert st.get("elig:1003")["status"] == "active" and not st.get("elig:1003")["data"].get("human_decision")
 
 
 def test_an_added_pdf_follows_the_update_policy(tmp_path):

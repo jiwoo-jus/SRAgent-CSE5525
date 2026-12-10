@@ -273,7 +273,8 @@ For every included study, the papers it cites and the papers citing it (OpenAlex
 search's end date. Records already in the review are only marked as also found this way. New papers pass a
 deterministic filter (the title or abstract names an intervention concept or a synonym) and then go through the
 whole route above: rules, title/abstract, full text. A record found this way carries `found_via`.
-`citation_chasing_rounds` repeats it on what it found.
+`citation_chasing_rounds` repeats it on what it found. With `citation_chasing_adds_records` off (the benchmark runs, whose record set is fixed) nothing new is
+added: only the records already in the review are marked, with no model calls and no full texts to retrieve.
 
 ### 3.7 Data extraction (`stages/extraction.py`, `rows.py`, `figures.py`, `terms.py`)
 

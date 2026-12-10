@@ -23,6 +23,9 @@ models:
       input_per_m: 2.00
       output_per_m: 12.00
       long_context: {threshold_tokens: 200000, input_per_m: 4.00, output_per_m: 18.00}
+  gemini-4-neon:                  # price checked 2026-12-09 at aistudio.google.com/docs/pricing (no long-context tier)
+    provider: gemini
+    pricing: {input_per_m: 3.00, output_per_m: 15.00}
   gemma-4-31b-it:                 # Google's open model through the Gemini API: same family as Gemini (not an independent second judge)
     provider: gemini
     pricing: {input_per_m: 0.10, output_per_m: 0.30}

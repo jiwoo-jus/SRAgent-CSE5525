@@ -5,7 +5,9 @@ cite it (forward, up to the search's end date) are collected. Records already in
 marked as also found this way. New works pass a deterministic pre-filter (title or abstract mentions
 an intervention concept or one of its database synonyms) and then go through the normal route: rules,
 title/abstract screening, full-text review. A record found this way carries `found_via` (backward / forward), so
-the end-to-end evaluation can count studies found by citation chasing.
+the end-to-end evaluation can count studies found by citation chasing. With
+pipeline.citation_chasing_adds_records off, nothing new is added: only the records already in the review are
+marked (a benchmark with a fixed record set, where a paper outside the set has no label).
 """
 from __future__ import annotations
 
@@ -38,20 +40,13 @@ def snowball(ctx: Ctx, protocol: dict) -> dict:
     terms = _terms(protocol)
     by_pmid = {n["data"].get("pmid"): n["id"].split(":", 1)[1] for n in st.by_type("record") if n["data"].get("pmid")}
     by_doi = {(n["data"].get("doi") or "").lower(): n["id"].split(":", 1)[1] for n in st.by_type("record") if n["data"].get("doi")}
-    # records added before the date check existed: exclude those published after the search end date
-    maxdate = (ctx.topic.get("records") or {}).get("maxdate")
-    added = [r for r in sb.get("added", []) if (st.get(f"rec:{r}") or {}).get("data", {}).get("pmid")]
-    if maxdate and added:
-        ok = pubmed.within_dates([st.get(f"rec:{r}")["data"]["pmid"] for r in added], maxdate=maxdate)
-        for r in added:
-            if st.get(f"rec:{r}")["data"]["pmid"] not in ok:
-                rules.exclude(ctx, r, "outside_date_range", f"Published after the search end date ({maxdate}).")
+    adds = p.get("citation_chasing_adds_records", True)
     total_new = []
     for rnd in range(int(p.get("citation_chasing_rounds", 1))):
         seeds = [r for r in st.included_ids() if r not in sb["seeds"]]
         if not seeds:
             break
-        cands, filtered = {}, 0
+        cands, filtered, found_again = {}, 0, 0
         for rid in seeds:
             rec = st.get(f"rec:{rid}")["data"]
             src = "openalex"
@@ -69,7 +64,8 @@ def snowball(ctx: Ctx, protocol: dict) -> dict:
                 try:
                     refs = pubmed.elink(rec["pmid"], "pubmed_pubmed_refs")
                     cit = pubmed.elink(rec["pmid"], "pubmed_pubmed_citedin")
-                    recs = {x["pmid"]: x for x in pubmed.efetch(refs + cit)} if refs or cit else {}
+                    recs = ({x["pmid"]: x for x in pubmed.efetch(refs + cit)} if adds else {x: {"pmid": x} for x in refs + cit}) \
+                        if refs or cit else {}
                 except RuntimeError as e2:
                     ctx.log(f"[snowball] {rid}: no citation source reachable ({str(e2)[:60]})")
                     continue
@@ -83,6 +79,9 @@ def snowball(ctx: Ctx, protocol: dict) -> dict:
                 if hit:   # already a record (found by the search or an earlier round): noted, not added again
                     if hit not in sb.setdefault("also_cited", []):
                         sb["also_cited"].append(hit)
+                        found_again += 1
+                    continue
+                if not adds:
                     continue
                 if until and r["year"] and r["year"] > until[:4]:
                     continue
@@ -92,6 +91,14 @@ def snowball(ctx: Ctx, protocol: dict) -> dict:
                     continue
                 key = r["pmid"] or r["doi"] or r.get("openalex", "")
                 cands.setdefault(key, (r, how))
+        if not adds:
+            sb["rounds"] += 1
+            sb["adds_records"] = False
+            ctx.log(f"[snowball] round {rnd + 1}: {len(seeds)} seeds -> {found_again} records already in the review "
+                    "found again; new papers not added (pipeline.citation_chasing_adds_records off)")
+            state.save_snowball(st, sb)
+            ctx.save()
+            break
         # the search's date limit applies to citation chasing too (PubMed's own date filter for PMIDs)
         maxdate = (ctx.topic.get("records") or {}).get("maxdate")
         if maxdate:
@@ -129,4 +136,4 @@ def snowball(ctx: Ctx, protocol: dict) -> dict:
         state.save_snowball(st, sb)
         ctx.save()
     state.save_snowball(st, sb)
-    return {"added": len(total_new), "seeds": len(sb["seeds"])}
+    return {"added": len(total_new), "seeds": len(sb["seeds"]), "found_again": len(sb.get("also_cited") or [])}

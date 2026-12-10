@@ -792,6 +792,10 @@ def report_html(ctx: Ctx) -> str:
         H.append(f"<p>Reference lists and citing articles of the included studies were searched (backward and forward citation searching; "
                  f"{len(sb.get('seeds') or {})} seed studies, {sb.get('rounds', 1)} round{'s' if sb.get('rounds', 1) != 1 else ''}), "
                  f"adding {f['citation']} records.</p>")
+    elif sb.get("adds_records") is False and sb.get("seeds"):
+        H.append(f"<p>Reference lists and citing articles of the included studies were searched (backward and forward citation searching; "
+                 f"{len(sb['seeds'])} seed studies) only within the records already screened: "
+                 f"{len(sb.get('also_cited') or [])} of them were found this way, and no new records were added.</p>")
     H.append("</div>")
     if s.get("query"):
         H.append(f"<p class='note'>Search strategy{' (as translated by ' + _e(s['database']) + ')' if s.get('translation') else ''}:</p>"

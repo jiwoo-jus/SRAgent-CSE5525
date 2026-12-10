@@ -191,6 +191,11 @@ SETTINGS: tuple[Setting, ...] = (
       "are dropped first. No model calls of its own, but the screenings cost: about 6 new candidates per included "
       "study on the benchmark. Off: the report leaves citation searching out of its methods and flow diagram.",
       ),
+    S("pipeline.citation_chasing_adds_records", True, "bool", "stages", "Citation chasing adds new papers",
+      "Off: papers not already in the review are not added; the records already in it that citation chasing finds "
+      "are only marked as found this way.",
+      "For a benchmark with a fixed record set, where a paper outside the set has no label: no screening calls, and "
+      "the end-to-end evaluation still counts the gold includes found by citation chasing only.", advanced=True),
     S("pipeline.citation_chasing_rounds", 1, "int", "stages", "Rounds of citation chasing",
       "How many times citation chasing is repeated on what it found.", advanced=True),
     S("pipeline.citation_chasing_max_citing", 400, "int", "stages", "Citing papers per study",

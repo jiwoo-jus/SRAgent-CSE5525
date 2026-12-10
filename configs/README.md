@@ -33,8 +33,8 @@ Evaluation is not a separate kind of run: `sragent eval` reads a finished benchm
 
 | Run file | Models | Records | People |
 |---|---|---|---|
-| `benchmark/<topic>/v4_agentonly.yaml` (five topics) | Sonnet for every writing stage (medium; high for protocol, search, extraction, synthesis, feedback), verifier `gpt-6.1-sol`; judge `gemini-3.1-pro-preview`, second judge `gpt-6.1-sol`, reviewer `gemini-3.8-flash` | all | agent only (evaluation condition 1). No PDFs are added: only the full texts the system fetches |
-| `benchmark/<topic>/v4_humanloop.yaml` | the same | all | human in the loop (evaluation condition 2), `confirm_search`; otherwise the same as its agent-only pair |
+| `benchmark/<topic>/v4_agentonly.yaml` (five topics) | Sonnet for every writing stage (medium; high for protocol, search, extraction, synthesis, feedback), verifier `gpt-6.1-sol`; judge `gemini-4-neon`, second judge `gpt-6.1-sol`, reviewer `gemini-3.8-flash` | all | agent only (evaluation condition 1). People add PDFs once, before full-text screening; both conditions get the same files, and the ones nobody could get are declared not obtainable. Citation chasing only marks records already in the set (`citation_chasing_adds_records: false`) |
+| `benchmark/<topic>/v4_humanloop.yaml` | the same | all | human in the loop (evaluation condition 2); the search runs the agent's query; otherwise the same as its agent-only pair |
 | `review/_template/run.yaml` | `gemini` provider | all | human in the loop; template |
 
 Other runs are made from these when needed. For another model, change the cells under `models:` (and `eval.models`) to names from the catalog. For your own vLLM servers, write `{provider: local, model: auto}` as `models.default.writer` (below).
@@ -45,6 +45,7 @@ Other runs are made from these when needed. For another model, change the cells 
 |---|---|---|
 | `gemini-3.8-flash` | gemini | $0.75 / $3.75 |
 | `gemini-3.1-pro-preview` | gemini | $2.00 / $12.00 |
+| `gemini-4-neon` | gemini | $3.00 / $15.00 |
 | `gemma-4-31b-it` | gemini | $0.10 / $0.30 (placeholder) |
 | `claude-haiku-5-5` | anthropic | $0.10 / $0.50 up to 100K-token prompts, $0.50 / $2.50 beyond |
 | `claude-sonnet-5-5` | anthropic | $2.00 / $10.00 |
@@ -67,7 +68,7 @@ The rule: a cheap model for the high-volume work whose mistakes a later step cat
 | `synthesis` | `claude-sonnet-5-5`, high | the conclusions; a handful of calls |
 | `feedback` | `claude-sonnet-5-5`, medium | revisions and propagation: few calls, high stakes |
 | `default.verifier` | `gpt-6.1-sol`, medium | every second reading: a third family, independent of the writer (`anthropic`) and the judge (`gemini`) |
-| `eval.models.judge` | `gemini-3.1-pro-preview`, low | evaluation; another family than the writer |
+| `eval.models.judge` | `gemini-4-neon`, medium | evaluation; another family than the writer |
 | `eval.models.judge2` | `gpt-6.1-sol`, low | second judge of a third family, so judge agreement bounds family bias |
 | `eval.models.reviewer` | `gemini-3.8-flash`, low | Claim 1's simulated reviewer; keep it fixed across the runs you compare |
 
@@ -205,6 +206,7 @@ The web interface's Settings page edits this section (a table of stages and role
 | Key | Default | Values | Meaning |
 |---|---|---|---|
 | `pipeline.citation_chasing` | `true` | `true`, `false` | The papers each included study cites and the papers citing it are found (OpenAlex, else NCBI) and screened like any record. Papers already in the review, published after the search end date, or not mentioning an intervention term are dropped first. No model calls of its own, but the screenings cost: about 6 new candidates per included study on the benchmark. Off: the report leaves citation searching out of its methods and flow diagram. |
+| `pipeline.citation_chasing_adds_records` | `true` | `true`, `false` | Off: papers not already in the review are not added; the records already in it that citation chasing finds are only marked as found this way. For a benchmark with a fixed record set, where a paper outside the set has no label: no screening calls, and the end-to-end evaluation still counts the gold includes found by citation chasing only. |
 | `pipeline.citation_chasing_rounds` | `1` | a whole number | How many times citation chasing is repeated on what it found. |
 | `pipeline.citation_chasing_max_citing` | `400` | a whole number | The most citing papers looked at for one included study. |
 | `pipeline.skip_stages` | `[]` | a list of `search`, `retrieve`, `eligibility`, `snowball`, `extract`, `rob`, `synthesis` | These stages are left out entirely; protocol, title/abstract screening and the report cannot be. |

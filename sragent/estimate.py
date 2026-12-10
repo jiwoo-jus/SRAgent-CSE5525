@@ -197,7 +197,8 @@ def remaining_calls(ctx, max_records: int | None, until: str = "report") -> dict
     inc = st.included_ids()
     pending_ft = sum(1 for n in forwarded_known if not st.get(f"ext:{n['id'].split(':', 1)[1]}"))
     n_inc_future = int(calls["screen_title_abstract"] * INCLUDE_RATE) + math.ceil(pending_ft * INCLUDE_RATE / FORWARD_RATE)
-    if "snowball" in order and ctx.cfg["pipeline"].get("citation_chasing", True) and not state.snowball(st):
+    if ("snowball" in order and ctx.cfg["pipeline"].get("citation_chasing", True) and not state.snowball(st)
+            and ctx.cfg["pipeline"].get("citation_chasing_adds_records", True)):
         cand = int((len(inc) + n_inc_future) * SNOWBALL_PER_SEED)     # found papers go through both screening steps
         calls["screen_title_abstract"] += cand
         calls["screen_full_text"] += int(cand * FORWARD_RATE * RETRIEVED_RATE)

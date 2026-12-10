@@ -273,7 +273,7 @@ def screen_one(ctx: Ctx, protocol: dict, rid: str, stage: str = "title_abstract"
             data["decided_by"] = "verifier"
     prev = node_for(st, rid, stage)
     reason = f"{stage} screening" + (f" (verifier {'agreed' if verify['agree'] else 'disagreed: ' + verify['outcome']})" if verify else "")
-    if prev and keep_human:
+    if prev and keep_human and prev["status"] == "active":     # a withdrawn (retired) decision does not come back
         pd = prev["data"]
         hd = pd.get("human_decision")
         if not hd and pd.get("human_decision_pending_fulltext") and data["source_kind"] == "fulltext":

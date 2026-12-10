@@ -1,6 +1,6 @@
 # Benchmark run: mas_still_therapy · Sonnet (medium; high for protocol, search, extraction, synthesis), GPT verifier · all records · HUMAN IN THE LOOP. Evaluation condition 2
 # of 2 (GUIDE 10.0); same models and checks as v4_agentonly.yaml. Its search runs the agent's
-# query (no confirmation), and it gets the same PDFs as the agent-only run, in the same two exchanges (GUIDE 10.0). A team member works it in the web interface
+# query (no confirmation), and it gets the same PDFs as the agent-only run, in one exchange before full-text screening (GUIDE 10.0). A team member works it in the web interface
 # (sragent ui --config configs/benchmark/mas_still_therapy/v4_humanloop.yaml); evaluate it once the review is done:
 #   sragent eval --config configs/benchmark/mas_still_therapy/v4_humanloop.yaml --suite e2e,screening,review --label v4
 # (the other suites rebuild the outputs with the agent on the gold includes, so a person's work is not in them)
@@ -24,7 +24,7 @@ budget:                  # USD limits of this run folder: the total, and each st
     synthesis: unlimited
     feedback: unlimited
 eval:
-  models: {judge: {model: gemini-3.1-pro-preview, reasoning_effort: medium}, judge2: {model: gpt-6.1-sol, reasoning_effort: medium}, reviewer: {model: gemini-3.8-flash, reasoning_effort: low}}
+  models: {judge: {model: gemini-4-neon, reasoning_effort: medium}, judge2: {model: gpt-6.1-sol, reasoning_effort: medium}, reviewer: {model: gemini-3.8-flash, reasoning_effort: low}}
   budget_usd: 25.0            # per evaluation run (each run has its own usage.jsonl)
   grounding_max_studies: null   # all supplied studies
   claim1_sets: 2                # two sets: the reading study uses A and B
@@ -52,3 +52,4 @@ pipeline:
   verify_screening: pending
   verify_rob: flagged
   batch_stages: [screen, eligibility]   # half price through the batch API; answers usually within the hour
+  citation_chasing_adds_records: false   # papers outside the benchmark's record set have no label: only records in it are marked

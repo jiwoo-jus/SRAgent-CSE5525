@@ -39,9 +39,11 @@ The benchmark has five topics, each a published review from the SYNERGY dataset 
 |---|---|
 | `benchmark/<topic>/v4_agentonly.yaml` | Sonnet writer (medium; high for protocol, search, extraction, synthesis), GPT verifier · all · agent only (evaluation condition 1) |
 | `benchmark/<topic>/v4_humanloop.yaml` | the same · all · human in the loop (evaluation condition 2) |
+
+In both v4 conditions people add PDFs once, before full-text screening, and both runs get the same files; the PDFs nobody could get are then declared not obtainable. Citation chasing adds no papers there (`citation_chasing_adds_records: false`): it only marks the records already in the benchmark's set that it finds. Details: GUIDE.md, "PDFs in the v4 runs".
 | `review/_template/run.yaml` | `gemini` provider · all · human in the loop (template) |
 
-Details and how to write a config: `configs/README.md`; every setting with its default and meaning is in its **Keys** tables, generated from one list (`sragent/settings.py`). The settings that shape a review most: `budget` (a total and a limit per stage), `human_mode`, `fulltext_unclear`, `verify_screening` (`off` < `pending` < `conflict` < `full_text` < `all`: which screening decisions a second agent reads), `verify_rob`, `reassess_excluded`, `confirm_search`, `wait_for_pdfs`, `citation_chasing`, `stage_audits`, `batch_stages` and `skip_stages`. Each can be changed in the web interface (Settings → Run settings; a setting fixed once the review has started is locked there).
+Details and how to write a config: `configs/README.md`; every setting with its default and meaning is in its **Keys** tables, generated from one list (`sragent/settings.py`). The settings that shape a review most: `budget` (a total and a limit per stage), `human_mode`, `fulltext_unclear`, `verify_screening` (`off` < `pending` < `conflict` < `full_text` < `all`: which screening decisions a second agent reads), `verify_rob`, `reassess_excluded`, `confirm_search`, `wait_for_pdfs`, `citation_chasing`, `citation_chasing_adds_records`, `stage_audits`, `batch_stages` and `skip_stages`. Each can be changed in the web interface (Settings → Run settings; a setting fixed once the review has started is locked there).
 
 ## Setup
 
