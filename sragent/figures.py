@@ -49,6 +49,7 @@ def figure_of(row: dict, cols: list[dict]) -> str | None:
 
 
 def page_texts(pdf: Path) -> list[str]:
+    """Extract page text to locate figure captions before rendering page images."""
     try:
         out = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, timeout=120,
                              check=True).stdout.decode("utf-8", "ignore")
@@ -72,6 +73,7 @@ def pages_of_figure(pages: list[str], fig: str) -> list[int]:
 
 
 def _images(pdf: Path, pages: list[int]) -> list[str]:
+    """Render selected PDF pages as base64-encoded PNG images."""
     out = []
     with tempfile.TemporaryDirectory() as td:
         for pg in pages:
@@ -149,6 +151,7 @@ def read_study(ctx, rid: str) -> dict:
                 if i not in idx or not x.get("readable") or not isinstance(x.get("values"), dict):
                     continue
                 r = got[i]
+                # Only fill eligible empty columns; reported and human-entered values stay intact.
                 allowed = {c["name"] for c in _wanted(r, cols)}
                 new = rows.clean(f, [{k: v for k, v in x["values"].items() if k in allowed}])
                 took = [k for k in allowed if new and new[0].get(k) is not None and k not in (new[0].get("off_list") or [])]
@@ -197,6 +200,7 @@ def pending(ctx, rids: list[str] | None = None) -> dict:
 
 
 def read_all(ctx, rids: list[str] | None = None) -> dict:
+    """Read pending figures for active extractions and summarize the results."""
     st = ctx.store
     todo_ids = [r for r in (rids or st.included_ids()) if (st.get(f"ext:{r}") or {}).get("status") == "active"]
     res = ctx.map(lambda r: read_study(ctx, r), todo_ids, label="Reading figures")

@@ -31,6 +31,7 @@ RULES = "rules"
 
 
 def _data(st, nid: str) -> dict | None:
+    """Return node data only while the node is active."""
     n = st.get(nid)
     return n["data"] if n and n["status"] == "active" else None
 
@@ -48,6 +49,7 @@ def approval(st) -> dict | None:
 
 
 def approve(st, note: str = "", actor: str = "user") -> None:
+    """Record approval against the protocol's current version."""
     st.write(APPROVAL, "approval", {"note": note, "ts": time.time(), "by": actor}, depends_on=["protocol"],
              actor=actor, reason="protocol approved")
 
@@ -60,10 +62,12 @@ def strategy(st) -> dict:
 
 
 def save_strategy(st, data: dict, actor: str = "agent", reason: str = "search strategy") -> None:
+    """Write the search strategy as an output dependent on the protocol."""
     st.write(STRATEGY, "strategy", data, depends_on=["protocol"], actor=actor, reason=reason)
 
 
 def confirmed_query(st) -> dict | None:
+    """Return a copy of the confirmed search query, if one exists."""
     c = (_data(st, STRATEGY) or {}).get("confirmed") or {}
     return copy.deepcopy(c) if c.get("query") else None
 
@@ -104,16 +108,19 @@ def set_considered(st, ids, written_with: dict | None = None) -> None:
 
 # ---------------------------------------------------------------- citation chasing
 def snowball(st) -> dict | None:
+    """Return a copy of the active citation-chasing state."""
     return copy.deepcopy(_data(st, SNOWBALL))
 
 
 def save_snowball(st, data: dict) -> None:
+    """Save citation-chasing results against the current included cohort."""
     refresh_cohort(st)
     st.write(SNOWBALL, "snowball", data, depends_on=[COHORT], reason="citation chasing")
 
 
 # ---------------------------------------------------------------- full texts a person asked for or gave up on
 def pdf_request(st, rid: str) -> dict:
+    """Return a copy of the current PDF request for a study."""
     return copy.deepcopy(_data(st, f"pdf:{rid}") or {})
 
 
@@ -128,10 +135,12 @@ def set_pdf_request(st, rid: str, actor: str = "user", **fields) -> None:
 
 
 def wanted(st) -> set[str]:
+    """Return study IDs with active requests for a PDF."""
     return {n["id"].split(":", 1)[1] for n in st.by_type("pdf_request", active_only=True) if n["data"].get("wanted")}
 
 
 def unavailable(st) -> set[str]:
+    """Return study IDs whose PDFs have been declared unavailable."""
     return {n["id"].split(":", 1)[1] for n in st.by_type("pdf_request", active_only=True) if n["data"].get("unavailable")}
 
 
@@ -143,5 +152,6 @@ def rules_applied(st) -> dict | None:
 
 
 def save_rules_applied(st, data: dict) -> None:
+    """Record the screening rules used, linked to their configuration."""
     st.write(RULES, "rules_run", data, depends_on=["cfg:screening_rules"] if st.get("cfg:screening_rules") else [],
              actor="rule", reason="screening rules applied")

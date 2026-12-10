@@ -18,24 +18,36 @@ class StageWriter:
     """ctx.writer: the writer of the stage a call belongs to: the stage its tag names (stagespec.stage_of_tag), else
     the stage being run, else feedback. An extraction redone during a screening run is the extraction writer's."""
 
+    # Keep routing tied to the context because its active stage can change.
     def __init__(self, ctx: "Ctx"):
+        """Bind stage-aware routing to a run context."""
         self._ctx = ctx
 
+    # A specific tag wins; feedback tags fall back to the currently active stage.
     def client(self, tag: str = ""):
+        """Route feedback-tagged calls to the current stage's model, when set."""
         from .stagespec import FEEDBACK, stage_of_tag
         s = stage_of_tag(tag)
         return self._ctx.hub.model(s if s != FEEDBACK else (self._ctx.stage or FEEDBACK))
 
+    # Use the same tag for model routing and the underlying request.
     def chat(self, messages, **kw):
+        """Send a chat request to the model selected by its tag."""
         return self.client(kw.get("tag", "")).chat(messages, **kw)
 
+    # Tool activity uses the run's logger rather than a separate output stream.
     def chat_tools(self, messages, tools, **kw):
+        """Send a tool-enabled request and route tool logs to the run."""
         return self.client(kw.get("tag", "")).chat_tools(messages, tools, log=self._ctx.log, **kw)
 
+    # Parallelism follows the client selected for the active stage.
     def map(self, fn, items, concurrency=None):
+        """Map work through the current stage's client."""
         return self.client().map(fn, items, concurrency)
 
+    # Other model settings remain available through the routed client.
     def __getattr__(self, name):
+        """Expose attributes of the current stage's model client."""
         return getattr(self.client(), name)
 
 
@@ -44,7 +56,9 @@ class Progress:
     every few seconds (and at the end). The interface shows it beside the running job."""
     EVERY = 2.0
 
+    # Publish an initial snapshot before the first item starts.
     def __init__(self, ctx: "Ctx", label: str | None, total: int):
+        """Initialize and publish a progress snapshot for a run."""
         from .stagespec import BY_KEY, label as stage_label
         self.path = ctx.run_dir / "progress.json"
         self.label = label or (stage_label(ctx.stage) if ctx.stage in BY_KEY else "Working")
@@ -53,14 +67,18 @@ class Progress:
         self._lock = threading.Lock()
         self.write()
 
+    # Several workers can finish concurrently; protect the shared counter.
     def tick(self) -> None:
+        """Count a completed item and periodically publish progress."""
         with self._lock:
             self.done += 1
             due = time.time() - self.written >= self.EVERY
         if due:
             self.write()
 
+    # Write a complete temporary snapshot before replacing the UI-visible file.
     def write(self) -> None:
+        """Publish progress atomically so the UI cannot read a partial snapshot."""
         with self._lock:
             self.written = time.time()
             d = {"label": self.label, "done": self.done, "total": self.total, "started": self.started, "updated": self.written}
@@ -84,6 +102,7 @@ class Ctx:
     note_for: tuple = ()    # ... added only to the calls of these templates (prompts.SCREEN, EXTRACT, ...)
     stage: str | None = None   # the pipeline stage being run (models.<stage>.writer for calls whose tag names no stage)
 
+    # Reopen a compatible store or create a fresh one, then bind shared services.
     @classmethod
     def create(cls, cfg: dict, run_dir: str | Path | None = None, mock_fn=None, fresh: bool = False,
                check_config: bool = True):
@@ -98,6 +117,7 @@ class Ctx:
         sp = rd / "store.json"
         store = ReviewStore.load(sp) if (sp.exists() and not fresh) else ReviewStore(rd)
         store.run_dir = rd
+        # Refuse incompatible saved state before syncing settings or running stages.
         from . import graph
         if store.nodes and store.meta.get("schema") != graph.SCHEMA:
             raise ValueError(f"{sp} was made by an older version (format {store.meta.get('schema')}, this version reads "
@@ -110,19 +130,24 @@ class Ctx:
         hub = LLMHub(cfg, rd, mock_fn=mock_fn)
         return cls(cfg=cfg, run_dir=rd, hub=hub, store=store, topic=cfg.get("topic", {}))
 
+    # Quiet mode suppresses terminal output but still leaves a run log.
     def log(self, *a):
+        """Append a timestamped run message and print it unless quiet."""
         msg = " ".join(str(x) for x in a)
         if not self.quiet:
             print(msg, flush=True)
         with open(self.run_dir / "run.log", "a") as f:
             f.write(time.strftime("%H:%M:%S ") + msg + "\n")
 
+    # A sandbox sharing its source folder must not persist over the live review.
     def owns_folder(self) -> bool:
         """False for a copy of the review (a proposal, a sandbox) that shares the folder of the review it was copied
         from: it never saves over it. A copy given a folder of its own (an evaluation, a preview) saves there."""
         return Path(self.run_dir).resolve() not in self.store.copied_from
 
+    # The first live save also records the settings the review started with.
     def save(self):
+        """Persist the review and costs unless this context shares a live folder."""
         # always save into THIS context's run_dir (eval copies must never overwrite the main store)
         if not self.owns_folder():
             return
@@ -135,6 +160,7 @@ class Ctx:
     SAVE_SECONDS = 90    # a save after a chunk when this long has passed since the last one: a stopped job loses at
                          # most this much work, and a large review (a save of 250 MB takes ~10 s) is not slowed down
 
+    # Chunking bounds lost work without writing a large store after every item.
     def map(self, fn, items, label: str | None = None):
         """Parallel map over items, in chunks, saved after a chunk when SAVE_SECONDS have passed, so finished work is
         never lost if the job stops or a call fails midway (e.g. quota); run again, it continues where it stopped.
@@ -150,7 +176,10 @@ class Ctx:
         progress = Progress(self, label, len(items)) if self.owns_folder() else None
         last_save = time.time()
 
+        # This shared marker distinguishes skipped work from a successful return value.
         def one(item):
+            """Run one item, recording unusable replies and updating progress."""
+            # Skip only unusable model replies; budget and network failures stop the job.
             try:
                 return fn(item)
             except (UnusableReply, Refused) as e:
@@ -164,6 +193,7 @@ class Ctx:
         try:
             for i in range(0, len(items), step):
                 out += self.writer.map(one, items[i:i + step])
+                # Save between chunks only when enough time has elapsed.
                 if i + step < len(items) and time.time() - last_save >= self.SAVE_SECONDS:
                     self.save()
                     last_save = time.time()
@@ -178,6 +208,7 @@ class Ctx:
 
     BATCH_SIZE = 1000   # requests per batch: their answers are written to the review before the next batch is sent
 
+    # Batch answers populate the normal cache before the existing item logic runs.
     def map_batched(self, stage: str, prompt_of, fn, items, schema: dict | None = None):
         """ctx.map for a stage in pipeline.batch_stages on a model with a batch API: the prompts (prompt_of(item) gives
         (messages, tag), or None for an item that needs no call) are first answered at half price, then fn runs as
@@ -194,6 +225,7 @@ class Ctx:
         for i in range(0, len(items), self.BATCH_SIZE):
             part = items[i:i + self.BATCH_SIZE]
             prompts = [prompt_of(x) for x in part]
+            # Items without a prompt need no batch request.
             held = llm.batch_prefill([p for p in prompts if p], pending, self.log, schema)
             if held:     # the budget had room for part of the batch: the answered ones now, the rest wait (no live calls)
                 out += self.map(fn, [x for x, p in zip(part, prompts) if not p or llm.answered(p[0])])
@@ -202,10 +234,13 @@ class Ctx:
             out += self.map(fn, part)
         return out
 
+    # Resolve the client lazily so stage changes are reflected in later calls.
     @property
     def writer(self):
+        """Return the stage-aware writer for this context."""
         return StageWriter(self)
 
+    # Always restore the previous stage, including when a stage raises.
     @contextmanager
     def at(self, stage: str):
         """Run a block as one pipeline stage (calls whose tag names no stage use that stage's writer)."""
@@ -215,7 +250,9 @@ class Ctx:
         finally:
             self.stage = prev
 
+    # Reviewer notes are scoped to the templates selected by the requesting action.
     def msgs(self, user: str, system: str | None = None):
+        """Build model messages, adding reviewer notes to matching prompts."""
         from .prompts import SYSTEM_AGENT, Rendered
         pid = getattr(user, "prompt", "")
         if self.note and pid.split("@")[0] in {p.name for p in self.note_for}:

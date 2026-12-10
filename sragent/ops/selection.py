@@ -7,6 +7,7 @@ from . import operation
 
 
 def _pipeline(ctx, until: str, fresh: bool = False) -> dict:
+    """Run the pipeline through a selection stage, optionally using fresh answers."""
     from .. import pipeline
     from .stage import fresh_answers
     with fresh_answers(ctx, fresh):
@@ -67,6 +68,7 @@ def rederive(ctx) -> dict:
 
 
 def _rerun(ctx, rid, step, note, propagate=True, fresh=True):
+    """Create a proposed study rerun and format its operation result."""
     from .. import actions
     cs = actions.rerun(ctx, rid, step, note=note or "", propagate=propagate, fresh=fresh)
     return {"message": f"proposal {cs['id']}: {cs.get('explanation', '')}", "changeset": cs["id"], "status": cs.get("status")}

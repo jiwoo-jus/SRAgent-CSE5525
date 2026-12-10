@@ -18,6 +18,7 @@ SOURCES = ("screening", "screening_unclear", "reassess", "source_changed", "manu
 
 
 def _note(nid: str, source: str, text: str, **extra) -> dict:
+    """Create a derived open note in the same shape as a stored flag."""
     return {"id": f"N:{source}", "node": nid, "text": text, "status": "open", "source": source, "actor": "agent",
             "derived": True, **extra}
 
@@ -69,6 +70,7 @@ def notes(st) -> list[dict]:
 
 
 def _edited(n: dict) -> bool:
+    """Check whether an extraction or risk-of-bias output was manually edited."""
     d = n["data"]
     if n["type"] == "extraction":
         return any(isinstance(v, dict) and v.get("edited") for v in (d.get("fields") or {}).values())
@@ -98,6 +100,7 @@ def edit_state(st, n: dict) -> dict | None:
 
 
 def by_node(st) -> dict[str, list[dict]]:
+    """Group the review's derived attention notes by node ID."""
     out: dict[str, list[dict]] = {}
     for x in notes(st):
         out.setdefault(x["node"], []).append(x)

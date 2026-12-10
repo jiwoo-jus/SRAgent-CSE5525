@@ -28,7 +28,9 @@ _ORDER = {"low": 0, "unclear": 1, "some_concerns": 2, "high": 3}
 
 
 # ------------------------------------------------------------------ comments
+# Agent-bound feedback is a human judgment; a private comment is not.
 def add_comment(ctx: Ctx, target: str, text: str, send: bool = False) -> dict:
+    """Record a reviewer comment, optionally marking it for agent feedback."""
     from . import provenance
     if send:
         provenance.require_judgment_allowed(ctx, "send feedback to the agent")
@@ -42,7 +44,9 @@ def add_comment(ctx: Ctx, target: str, text: str, send: bool = False) -> dict:
     return c
 
 
+# Keep the resolved comment in history instead of deleting it.
 def resolve_comment(ctx: Ctx, cid: str, note: str = "") -> dict | None:
+    """Resolve and save a comment, or return None when its ID is unknown."""
     st = ctx.store
     for c in st.meta.get("comments", []):
         if c["id"] == cid:
@@ -54,6 +58,7 @@ def resolve_comment(ctx: Ctx, cid: str, note: str = "") -> dict | None:
     return None
 
 
+# A study-level comment must point the agent to an actual graph node.
 def feedback_target(st, target: str) -> str | None:
     """Node the agent should look at for a comment ('study:<rid>' -> its extraction, else screening)."""
     if not target or target == "review":
@@ -61,6 +66,7 @@ def feedback_target(st, target: str) -> str | None:
     if target.startswith("study:"):
         rid = target.split(":", 1)[1]
         n = st.get(f"ext:{rid}")
+        # Prefer the extraction only when it is still part of the review.
         if n and n["status"] == "active":
             return n["id"]
         from .selection import node_id
@@ -69,6 +75,7 @@ def feedback_target(st, target: str) -> str | None:
 
 
 # ------------------------------------------------------------------ manual edits (no LLM)
+# Route all entry points through the same registered operations.
 def edit(ctx: Ctx, op: dict) -> dict:
     """The study page's edit {kind: screen|ext|rob|syn, rid|node, note, ...}: the operation it stands for (sragent/ops).
     Returns {"ok", "message"}."""
@@ -80,6 +87,7 @@ def edit(ctx: Ctx, op: dict) -> dict:
     if kind == "ext":
         return ops.run(ctx, "extract.edit_values", {"rid": op["rid"], "fields": op.get("fields") or {}, "note": note})
     if kind == "rob":
+        # Confirmation without domain changes is a different operation from editing.
         if not op.get("changes") and op.get("confirm", True):
             return ops.run(ctx, "rob.confirm", {"rids": [op["rid"]], "note": note})
         return ops.run(ctx, "rob.edit_domains", {"rid": op["rid"], "changes": op.get("changes") or [], "note": note,
@@ -91,19 +99,24 @@ def edit(ctx: Ctx, op: dict) -> dict:
 
 
 # ------------------------------------------------------------------ re-run / propagate (proposals)
+# Both reruns and dependent updates start as proposals, not live edits.
 def _new_cs(prefix: str, **kw) -> dict:
+    """Initialize a proposed change set for a rerun or dependent update."""
     t0 = time.time()
     return {"id": f"{prefix}{int(t0 * 1000) % 10**9}", "changes": [], "status": "proposed", "created": t0,
             "mode": {"verify": False, "propagate": True}, **kw}
 
 
+# Save the sandbox delta and the live versions needed for a later stale check.
 def _finish(ctx: Ctx, sb: Ctx, cs: dict, target: str, usd0: float, t0: float) -> dict:
+    """Save proposal details, costs, and the versions needed to check for conflicts."""
     from . import feedback
     cs["cost_usd"] = round(ctx.hub.tracker.spent - usd0, 5)
     cs["seconds"] = round(time.time() - t0, 1)
     if cs["changes"]:
         feedback.sandbox_delta(ctx.store, sb.store, cs)
         feedback.record_bases(ctx.store, cs)
+        # Surface the pending proposal on its target when the target exists.
         if ctx.store.get(target):
             ctx.store.flag(target, f"{cs['label']} {cs['id']} pending review", actor="user", source="rerun")
     else:
@@ -113,7 +126,9 @@ def _finish(ctx: Ctx, sb: Ctx, cs: dict, target: str, usd0: float, t0: float) ->
     return cs
 
 
+# A reviewer can inspect the rerun before any of its changes reach the live review.
 def rerun(ctx: Ctx, rid: str, step: str, note: str = "", propagate: bool = True, fresh: bool = True) -> dict:
+    """Recompute one study step in a sandbox and propose its resulting changes."""
     from . import feedback, provenance
     provenance.require_judgment_allowed(ctx, "re-run requested by a person")
     provenance.record(ctx, "human_judgment", f"rerun_request:{step}", rid=rid, note=note[:300])
@@ -125,6 +140,7 @@ def rerun(ctx: Ctx, rid: str, step: str, note: str = "", propagate: bool = True,
     stage = "full_text" if (view(st, rid) or {}).get("stage") == "full_text" or (ft and ft["data"].get("kind") == "fulltext") \
         else "title_abstract"
     nid = {"screen": elig_id(rid) if stage == "full_text" else f"screen:{rid}", "extract": f"ext:{rid}", "rob": f"rob:{rid}"}[step]
+    # Extraction and bias assessment require an included study; bias also needs its extraction.
     if step in ("extract", "rob") and rid not in st.included_ids():
         raise ValueError(f"{rid} is not included; re-run screening or change the decision first")
     if step == "rob" and not st.get(f"ext:{rid}"):
@@ -144,6 +160,7 @@ def rerun(ctx: Ctx, rid: str, step: str, note: str = "", propagate: bool = True,
     # the note is for the call that is re-run (that stage's writer), not for its verifier, an eligibility re-check
     # or the revisions of what depends on it
     target = {"screen": prompts.SCREEN, "extract": prompts.EXTRACT, "rob": prompts.ROB}[step]
+    # Work on a clone so the reviewer can accept or reject the proposed result.
     sb = dataclasses.replace(ctx, store=st.clone(), note=note, note_for=(target,), stage=pstage)
     cache = llm.cache
     if fresh:
@@ -158,6 +175,7 @@ def rerun(ctx: Ctx, rid: str, step: str, note: str = "", propagate: bool = True,
         else:
             rob.rob_one(sb, rid)
     finally:
+        # Restore shared client state even if the rerun fails.
         llm.cache = cache
         sb.stage = None        # revising dependent outputs is feedback work (models.feedback.writer)
     after_node = sb.store.get(nid)
@@ -172,6 +190,7 @@ def rerun(ctx: Ctx, rid: str, step: str, note: str = "", propagate: bool = True,
     if after is not None and (before is None or feedback._changed(before, after, after_node["type"])) or \
             (step == "screen" and before.get("decision") != after.get("decision")):
         cs["changes"].append({"node": nid, "role": "target", "before": before, "after": after})
+        # An unchanged screening decision does not require downstream revisions.
         same_decision = step == "screen" and before and before.get("decision") == after.get("decision")
         if propagate and before is not None and not same_decision:
             feedback._propagate(sb, cs, nid, before, after,
@@ -180,6 +199,7 @@ def rerun(ctx: Ctx, rid: str, step: str, note: str = "", propagate: bool = True,
     return _finish(ctx, sb, cs, nid, usd0, t0)
 
 
+# Compare the edited node with the version its dependents last consumed.
 def propagate_from(ctx: Ctx, node_id: str, from_version: int | None = None, note: str = "") -> dict:
     """Revise the outputs that depend on a (manually edited) node; proposed as a change set."""
     from . import feedback, provenance
@@ -199,6 +219,7 @@ def propagate_from(ctx: Ctx, node_id: str, from_version: int | None = None, note
                  feedback=f"Update the outputs that depend on your edit of {node_id} (v{from_version} → v{n['version']})"
                           + (f". Note: {note}" if note else ""))
     sb = dataclasses.replace(ctx, store=st.clone(), note=note, note_for=(prompts.REVISE_DEPENDENT,))   # for the revisions
+    # The source itself was edited already; only its dependents belong in this proposal.
     done = {node_id}
     feedback._propagate(sb, cs, node_id, old["data"], n["data"], f"manual edit by the reviewer. {note}".strip(),
                         "propagate", 0, done)

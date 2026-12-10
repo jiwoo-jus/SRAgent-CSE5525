@@ -43,6 +43,7 @@ def now(st, key: str) -> str:
 
 
 def _short(nid: str) -> str:
+    """Remove a node type prefix for compact preview text."""
     return nid.split(":", 1)[1] if ":" in nid else nid
 
 
@@ -119,6 +120,7 @@ def _counted(types: list[str]) -> str:
     """'2 extractions, 1 synthesis statement' (most first)."""
     from collections import Counter
     def noun(t, k):
+        """Choose a singular or plural display name for a node type."""
         w = NOUNS.get(t, t.replace("_", " "))
         return w if k == 1 else (w[:-1] + "ies" if w.endswith("y") else w + "s")
     parts = [f"{k} {noun(t, k)}" for t, k in Counter(types).most_common()]

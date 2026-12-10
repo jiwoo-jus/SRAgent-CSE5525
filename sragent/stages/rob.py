@@ -16,11 +16,13 @@ from ..evidence import attach, cites_of, packed
 
 
 def _budget(ctx: Ctx) -> int:
+    """Return the context character budget used for reading a study."""
     from .extraction import context_budget
     return context_budget(ctx)
 
 
 def rob_one(ctx: Ctx, rid: str) -> dict:
+    """Draft one evidence-linked assessment, preserving a human-confirmed one."""
     st = ctx.store
     old = st.get(f"rob:{rid}")
     if old and old["data"].get("human_confirmed"):
@@ -49,6 +51,7 @@ def rob_one(ctx: Ctx, rid: str) -> dict:
             "domains": doms, "overall": out.get("overall", "unclear"), "doubts": doubts,
             "status_note": "DRAFT (agent)"}
     data["reasons"] = reasons_of(data)
+    # Only flagged drafts need the optional second reading.
     if data["reasons"] and _verify_wanted(ctx):
         _verify(ctx, rid, data, evidence, text, kind, src_node, ext_brief)
     st.write(f"rob:{rid}", "rob", data, depends_on=[f"ext:{rid}", src_node] + definition_deps(ctx), evidence=evidence,
@@ -88,6 +91,7 @@ def needs_person(data: dict) -> bool:
 
 
 def _verify_wanted(ctx: Ctx) -> bool:
+    """Check whether flagged assessments should receive a second reading."""
     return (ctx.cfg["pipeline"].get("verify_rob") or "off") == "flagged"
 
 
@@ -148,6 +152,7 @@ def clean_definition(x, strict: bool = False) -> dict | None:
 
 
 def _domains(ctx: Ctx) -> str:
+    """Format the configured assessment domains, requiring at least one."""
     doms = definition(ctx)["domains"]
     if not doms:
         raise ValueError("no risk-of-bias domains: ask the agent for them on the Protocol page, or write "
@@ -156,6 +161,7 @@ def _domains(ctx: Ctx) -> str:
 
 
 def _ext_brief(st, rid: str) -> str:
+    """Serialize a study's extracted values for a risk-of-bias prompt."""
     ext = st.get(f"ext:{rid}")
     return json.dumps({k: v["value"] for k, v in ext["data"]["fields"].items()}, ensure_ascii=False) if ext else "{}"
 
@@ -221,6 +227,7 @@ def verify_existing(ctx: Ctx, only: list[str] | None = None) -> dict:
     ctx.log(f"[rob] second look at {len(todo)} flagged drafts")
 
     def one(rid):
+        """Verify and annotate one flagged risk-of-bias draft."""
         n = st.get(f"rob:{rid}")
         d = json.loads(json.dumps(n["data"]))
         d["reasons"] = reasons_of(d)
@@ -238,6 +245,7 @@ def verify_existing(ctx: Ctx, only: list[str] | None = None) -> dict:
 
 
 def rob_all(ctx: Ctx, only: list[str] | None = None) -> int:
+    """Assess selected or missing and source-changed included studies."""
     st = ctx.store
     from .extraction import source_changed
     rids = only or [rid for rid in st.included_ids() if st.get(f"ext:{rid}") and
@@ -272,6 +280,7 @@ def reassess_all(ctx: Ctx, only: list[str] | None = None) -> dict:
     ctx.log(f"[rob] redrafting {len(rids)} studies")
 
     def one(rid):
+        """Redraft one assessment and mark it complete in the resumable pass."""
         rob_one(ctx, rid)
         run["done"].append(rid)                # saved with the store every few studies (Ctx.map)
     ctx.map(one, rids)
@@ -285,6 +294,7 @@ def reassess_all(ctx: Ctx, only: list[str] | None = None) -> dict:
 
 
 def rob_text(ctx: Ctx, rids: list[str] | None = None) -> str:
+    """Format active risk-of-bias ratings for the selected included studies."""
     st = ctx.store
     rids = rids if rids is not None else st.included_ids()
     out = []

@@ -20,6 +20,7 @@ class Rendered(str):
     prompt: str = ""
 
     def __new__(cls, text: str, prompt: str):
+        """Create rendered text carrying its source prompt ID."""
         s = super().__new__(cls, text)
         s.prompt = prompt
         return s
@@ -30,6 +31,7 @@ class Prompt(str):
     unexpected one is an error) and returns a Rendered prompt."""
 
     def __new__(cls, name: str, version: int, text: str):
+        """Create a named template and record its format placeholders."""
         s = super().__new__(cls, text)
         s.name, s.version = name, version
         s.inputs = frozenset(f for _, f, _, _ in string.Formatter().parse(text) if f)
@@ -37,17 +39,21 @@ class Prompt(str):
 
     @property
     def id(self) -> str:
+        """Return the template's name and version."""
         return f"{self.name}@{self.version}"
 
     @property
     def prompt(self) -> str:      # a template with no inputs is sent as it is: it names itself like a Rendered one
+        """Identify this template when sent without formatting."""
         return self.id
 
     @property
     def fingerprint(self) -> str:
+        """Return a short SHA-256 fingerprint of the template text."""
         return hashlib.sha256(str.__str__(self).encode()).hexdigest()[:16]
 
     def format(self, *args, **kw) -> Rendered:
+        """Render exactly the declared named inputs, preserving the prompt ID."""
         if args:
             raise TypeError(f"{self.name}: fill the prompt by name")
         missing, extra = self.inputs - set(kw), set(kw) - self.inputs

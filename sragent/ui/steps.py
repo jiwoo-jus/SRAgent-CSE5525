@@ -11,7 +11,7 @@ from .. import selection
 
 
 def steps(ctx: Ctx, todos: list[dict], new_files: int = 0) -> list[dict]:
-    """`new_files`: files added for forwarded studies (fulltext.added_files), read at full-text screening."""
+    """Summarize stage progress; new_files counts files awaiting full-text screening."""
     st = ctx.store
     tcount = Counter(t["step"] for t in todos if not t.get("snoozed") and not t.get("optional"))
     screens = selection.study_nodes(st)

@@ -12,6 +12,7 @@ import random
 
 
 def _r(x, k=3):
+    """Round a value while preserving missing values."""
     return None if x is None else round(x, k)
 
 
@@ -28,6 +29,7 @@ def sign_test(diffs: list[float]) -> dict:
 
 
 def bootstrap_mean_ci(values: list[float], n_boot: int = 4000, seed: int = 11) -> tuple | None:
+    """Estimate a percentile confidence interval for the mean by resampling."""
     if not values:
         return None
     rnd = random.Random(seed)

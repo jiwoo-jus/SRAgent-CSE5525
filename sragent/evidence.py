@@ -32,6 +32,7 @@ MAX_IDS = 8   # sentences a value may cite (the extractor is asked for up to 8; 
 
 
 def norm(s: str) -> str:
+    """Normalize Unicode, punctuation, whitespace, and case for evidence matching."""
     s = unicodedata.normalize("NFKC", s or "")
     s = s.replace("‐", "-").replace("‑", "-").replace("–", "-").replace("—", "-")
     s = s.replace("−", "-").replace(" ", " ").replace("“", '"').replace("”", '"')
@@ -42,6 +43,7 @@ def norm(s: str) -> str:
 # ----------------------------------------------------------------------------- segmentation
 @lru_cache(maxsize=512)
 def _segment_cached(h: str, text: str) -> tuple:
+    """Split source text into numbered sentences with sections and offsets."""
     segs = []
     section = "Title/Abstract"
     pos = 0
@@ -76,6 +78,7 @@ def _segment_cached(h: str, text: str) -> tuple:
 
 
 def segment(text: str) -> list[dict]:
+    """Return numbered sentences with source sections and character offsets."""
     h = hashlib.sha1((text or "").encode()).hexdigest()
     return [{"sid": a, "section": b, "start": c, "end": d, "text": e}
             for a, b, c, d, e in _segment_cached(h, text or "")]
@@ -98,6 +101,7 @@ _PRIO = [(re.compile(r"abstract|title|summary", re.I), 0),
 
 
 def section_priority(name: str) -> int:
+    """Rank a section for inclusion in a size-limited evidence prompt."""
     for rx, p in _PRIO:
         if rx.search(name or ""):
             return p
@@ -105,6 +109,7 @@ def section_priority(name: str) -> int:
 
 
 def _render(segs: list[dict], notes: list[str] | None = None) -> str:
+    """Render numbered sentences and omission notes grouped by section."""
     out, sec = [], None
     for s in segs:
         if s.get("gap"):
@@ -150,6 +155,7 @@ def packed(text: str, max_chars: int | None = None) -> str:
             groups[s["section"]] = []
         groups[s["section"]].append(s)
     budget, chosen = max_chars, {}
+    # Choose evidence by priority but render it later in the paper's original order.
     for sec in sorted(order, key=lambda x: (section_priority(x), order.index(x))):
         take = []
         for s in groups[sec]:
@@ -187,6 +193,7 @@ def chunks(text: str, max_chars: int, overlap: int = 2) -> list[str]:
 
 
 def data_chars(text: str) -> int:
+    """Count characters in source sentences retained as study data."""
     return sum(len(s["text"]) for s in kept_segments(text)[0])
 
 
@@ -242,6 +249,7 @@ def resolve(cites, text: str) -> dict:
 
 
 def best_sentence(quote: str, segs: list[dict], threshold: int = 80) -> dict | None:
+    """Find a containing or sufficiently similar sentence for a quote."""
     q = norm(quote)
     if not q or not segs:
         return None
@@ -264,6 +272,7 @@ def joined(spans: list[dict], max_each: int = 400) -> str:
 
 
 def ids_of(spans: list[dict]) -> list[str]:
+    """Extract sentence IDs from resolved evidence spans."""
     return [s["sid"] for s in spans]
 
 

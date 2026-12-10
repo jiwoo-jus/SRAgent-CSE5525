@@ -65,6 +65,7 @@ def git_commit() -> str | None:
 
 
 def code_version() -> str:
+    """Hash the application Python sources to identify the evaluated code."""
     h = hashlib.sha256()
     root = Path(__file__).resolve().parents[1]
     for p in sorted(root.rglob("*.py")):
@@ -73,7 +74,9 @@ def code_version() -> str:
 
 
 def _sanitize(cfg: dict) -> dict:
+    """Remove private and key-like fields from a copied configuration."""
     def clean(x):
+        """Recursively filter configuration mappings and lists."""
         if isinstance(x, dict):
             return {k: clean(v) for k, v in x.items() if not k.startswith("_") and "key" not in k.lower() and "secret" not in k.lower()}
         if isinstance(x, list):
@@ -83,6 +86,7 @@ def _sanitize(cfg: dict) -> dict:
 
 
 def eval_context(ctx: Ctx, out: Path, allow_cache: bool) -> Ctx:
+    """Create an evaluation context with its own budget, hub, and cache policy."""
     from ..stages.fulltext import fulltext_dir
     cfg = copy.deepcopy(ctx.cfg)
     cfg.setdefault("pipeline", {})["fulltext_dir"] = str(fulltext_dir(ctx))   # PDFs the person supplied
@@ -95,6 +99,7 @@ def eval_context(ctx: Ctx, out: Path, allow_cache: bool) -> Ctx:
 
 
 def manifest(ctx: Ctx, ectx: Ctx, run_id: str, suite: str, allow_cache: bool, from_run: str | None, out: Path) -> dict:
+    """Capture the review snapshot and settings that define an evaluation run."""
     sp = ctx.run_dir / "store.json"
     snap = out / "review_snapshot.json"
     if sp.exists():
@@ -162,6 +167,7 @@ def _suites(suite: str) -> list[str]:
 
 def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: bool = False,
         from_run: str | None = None, label: str = "", resume: str | None = None) -> dict:
+    """Run or resume selected evaluation suites and persist results and report."""
     _suites(suite)
     if not gold.labels(ctx):
         raise ValueError(f"No known answers for this run ({ctx.run_dir}/eval_private/gold.json). Evaluation "
@@ -194,6 +200,7 @@ def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: b
         sctx = dataclasses.replace(ectx, store=st, run_dir=out / "stagewise")
 
     def get_stagewise():
+        """Reuse or build the gold-input review once for suites that need it."""
         nonlocal sctx
         if sctx is not None:
             return sctx
@@ -342,6 +349,7 @@ SUMMARY_COLUMNS = ["date", "run", "code", "run file", "models", "suites", "e2e r
 
 
 def _dig(d, *keys, default=None):
+    """Read nested mapping keys, returning a default for a missing path."""
     for k in keys:
         if not isinstance(d, dict) or k not in d:
             return default
@@ -350,10 +358,12 @@ def _dig(d, *keys, default=None):
 
 
 def _fmt(x, nd=2):
+    """Format a summary value, using a dash for missing values."""
     return "–" if x is None else (f"{x:.{nd}f}" if isinstance(x, (int, float)) and not isinstance(x, bool) else str(x))
 
 
 def _short_model(name: str | None) -> str:
+    """Shorten common model name prefixes and suffixes for summary tables."""
     return (name or "–").replace("claude-", "").replace("-preview", "").replace("gemini-", "gem-")
 
 
@@ -374,6 +384,7 @@ def summary_row(ctx: Ctx, run_id: str, note: str = "", run_file: str = "") -> di
     loc = _dig(g, "evidence_extraction", "located_rate")
     agg = c2.get("aggregate") or {}
     def c2_mean(cond, key):
+        """Average an available Claim 2 metric across matching conditions."""
         v = [a.get(key) for k, a in agg.items() if k.endswith(":" + cond) and a.get(key) is not None]
         return sum(v) / len(v) if v else None
     c2_txt = "–"
@@ -403,6 +414,7 @@ def summary_row(ctx: Ctx, run_id: str, note: str = "", run_file: str = "") -> di
 
 
 def summary_markdown(rows: list[dict], header: bool = True) -> str:
+    """Render comparable evaluation summary rows as a Markdown table."""
     lines = []
     if header:
         lines += ["| " + " | ".join(SUMMARY_COLUMNS) + " |", "|" + "---|" * len(SUMMARY_COLUMNS)]
@@ -456,10 +468,12 @@ def import_reading_study(ctx: Ctx, run_id: str, sheets: list[str]) -> dict:
 
 # ------------------------------------------------------------------ report (rendered from results.json only)
 def _f(x):
+    """Display missing report values as not applicable."""
     return "n/a" if x is None else x
 
 
 def _paired_line(name: str, p: dict) -> str:
+    """Render one paired-analysis result as a Markdown table row."""
     if not p or not p.get("units"):
         return f"| {name} | 0 | n/a | n/a | n/a | n/a | n/a |"
     keys = [k for k in p if k.startswith("mean_") and k != "mean_difference"]
@@ -469,6 +483,7 @@ def _paired_line(name: str, p: dict) -> str:
 
 
 def render(R: dict) -> str:
+    """Render an evaluation report solely from the saved result object."""
     M, X = R["manifest"], R["results"]
     hi = M["human_involvement"]
     L = [f"# Evaluation run `{M['run_id']}`" + ("" if R.get("status") != "interrupted" else " (INTERRUPTED, incomplete)"), "",

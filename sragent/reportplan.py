@@ -44,10 +44,12 @@ TIERS_DEFAULT = None
 
 
 def plan_path(ctx) -> Path:
+    """Return the default report-plan path beside the run configuration."""
     return Path(ctx.cfg["_config_dir"]) / PLAN_FILE
 
 
 def load(ctx, path: str | Path | None = None) -> dict:
+    """Load a report plan from the given path or the default location."""
     p = Path(path) if path else plan_path(ctx)
     if not p.exists():
         raise ValueError(f"no report plan: {p} (a report for readers is written from a plan; see sragent/reportplan.py)")
@@ -80,6 +82,7 @@ def _numbers(v) -> list[float]:
     s = re.sub(r"(?<=\d)[   ](?=\d\d\d\b)", "", str(v or "").replace("−", "-").replace("–", "-").strip())
 
     def ten(m):                                    # a power of ten as papers print it, where the exponent is one
+        """Convert a recognized negative power of ten into a decimal."""
         e = int(m.group(2))
         return f" {float(m.group(1) or 1) * 10 ** e:.13f} " if 1 <= -e <= 12 else m.group(0)
     s = re.sub(r"(?:(\d+(?:\.\d+)?)\s*[x×*]\s*)?10\s*\^?\s*(-\d{1,2})(?![\d.])", ten, s)
@@ -87,6 +90,7 @@ def _numbers(v) -> list[float]:
 
 
 def _unit(v) -> str:
+    """Normalize whitespace and micro-unit spelling for dose matching."""
     return re.sub(r"\s+", "", str(v or "")).replace("μ", "µ").replace("u", "µ", 1).lower()
 
 
@@ -131,6 +135,7 @@ def dose_scale(row: dict, dose: dict | None) -> str | None:
 
 
 def concentration(row: dict, dose: dict | None):
+    """Return a row's dose on the concentration scale."""
     return dose_on(row, dose, "concentration")
 
 
@@ -161,6 +166,7 @@ class Data:
     rules), each with its concepts, model tier, direction and concentration; the pooled groups; the risk of bias."""
 
     def __init__(self, ctx, plan: dict):
+        """Collect included results, concepts, settings, and pooled estimates."""
         st = ctx.store
         self.ctx, self.plan = ctx, plan
         self.mplan = meta.plan_of(ctx.topic)
@@ -210,6 +216,7 @@ class Data:
         return f"{item['name']} \u2192 {', '.join(ends)}" if ends else item["name"]
 
     def short_of(self, name: str) -> str:
+        """Return a concept's short label, falling back to its name."""
         it = next((i for i in self.items if i["name"] == name), None)
         return (it or {}).get("short") or name
 
@@ -231,16 +238,20 @@ class Data:
                      if res.get("tier") in g["tiers"] and g.get("given", res.get("given")) == res.get("given")), None)
 
     def in_setting(self, res: dict, key, tiers=None) -> bool:
+        """Check whether a result matches the requested setting and tiers."""
         return (key is None or res.get("setting") == key) and (not tiers or res.get("tier") in tiers)
 
     def results_in(self, key, tiers=None) -> list:
+        """Select results for a setting and optional model tiers."""
         return [r for r in self.results if self.in_setting(r, key, tiers)]
 
     def setting(self, key) -> dict:
+        """Find a configured setting or return its default display metadata."""
         return next((g for g in self.settings if g["key"] == key),
                     {"key": key, "label": str(key or "all studies"), "short": "", "tiers": []})
 
     def setting_keys(self) -> list:
+        """List configured setting keys, or a single all-studies key."""
         return [g["key"] for g in self.settings] or [None]
 
     def tiers_for(self, key) -> list | None:
@@ -322,6 +333,7 @@ def _tiers(D: Data, spec: dict) -> list:
 
 
 def _concept_rows(D: Data, spec: dict) -> list[dict]:
+    """Select concepts meeting a figure's domain and study-count filters."""
     want = spec.get("domains")
     by = D.by_concept(spec.get("setting"), spec.get("tiers"))
     least = int(spec.get("min_studies", 1))
@@ -337,12 +349,14 @@ def _concept_rows(D: Data, spec: dict) -> list[dict]:
 
 
 def fig_evidence_map(D: Data, spec: dict) -> str:
+    """Render a study-count evidence map for selected concepts."""
     rws = _concept_rows(D, spec)
     return figlib.evidence_map([r["label"] for r in rws], D.tiers, {(r["label"], t): len(r["tiers"].get(t) or {}) for r in rws for t in D.tiers},
                                {r["label"]: D.domains[r["domain"]]["label"] for r in rws})
 
 
 def fig_direction_plot(D: Data, spec: dict) -> str:
+    """Render study directions by concept and model tier."""
     rws = _concept_rows(D, spec)
     return figlib.direction_plot([{"label": r["label"], "by": {t: list((r["tiers"].get(t) or {}).values()) for t in D.tiers}} for r in rws],
                                  D.tiers, {r["label"]: D.domains[r["domain"]]["label"] for r in rws})
@@ -371,6 +385,7 @@ def fig_mechanism_map(D: Data, spec: dict) -> str:
 
 
 def fig_dose_plot(D: Data, spec: dict) -> str:
+    """Render concentration and direction observations by concept domain."""
     dose = D.plan.get("dose") or {}
     tiers = _tiers(D, spec)
     dom_of = {i["name"]: i["domain"] for i in D.items}
@@ -387,6 +402,7 @@ def fig_dose_plot(D: Data, spec: dict) -> str:
 
 
 def fig_rob_summary(D: Data, spec: dict) -> str:
+    """Render domain-level risk-of-bias counts for selected studies."""
     st = D.ctx.store
     acc: dict = defaultdict(Counter)
     n = 0
@@ -409,6 +425,7 @@ def fig_rob_summary(D: Data, spec: dict) -> str:
 
 
 def fig_forest(D: Data, spec: dict) -> str:
+    """Render the uniquely matched pooled group as a forest plot."""
     hits = pool_of(D, spec["group"])
     if len(hits) != 1:
         raise ValueError(f"figure {spec.get('id')}: {'no' if not hits else len(hits)} pooled group(s) {spec['group']!r}")
@@ -416,6 +433,7 @@ def fig_forest(D: Data, spec: dict) -> str:
 
 
 def fig_prisma(D: Data, spec: dict) -> str:
+    """Render the review flow diagram without its outer figure or caption."""
     from .stages import report
     p = (D.ctx.store.get("protocol") or {}).get("data") or {}
     html = report._prisma_figure(D.ctx, report._flow(D.ctx), {c["id"]: c for c in p.get("criteria", [])}, 0)
@@ -472,11 +490,13 @@ def pool_of(D: Data, name: str, among=None) -> list:
 
 
 def pool_text(g: dict) -> str:
+    """Format the pooled ratio, confidence interval, study count, and I-squared."""
     P = g["pooled"]
     return f"{P['ratio']:.2f} (95% CI {P['ratio_ci'][0]:.2f} to {P['ratio_ci'][1]:.2f}; {P['k']} studies; I² = {P['i2']:.0f}%)"
 
 
 def group_labels(D: Data, spec: dict) -> list[str]:
+    """Resolve display labels for the pooling dimensions."""
     nice = {**{"model_tier": "Model", "outcome_family": "Outcome", "readout": "What was measured"},
             **(D.plan.get("group_labels") or {}), **(spec.get("group_labels") or {})}
     return [nice.get(g, str(g).replace("_", " ").capitalize()) for g in D.pooling.get("group_by") or ["Group"]]
@@ -486,6 +506,7 @@ def table_pooled(D: Data, spec: dict) -> tuple[list[str], list[list[str]]]:
     """One line per pooled group. Each grouping dimension is its own column, so what was pooled with what is
     readable: a serum concentration and the expression of the same protein are different lines."""
     def br(x):
+        """Format a sensitivity estimate for the pooled-results table."""
         if not x:                       # the analysis does not apply: every study is already in the main estimate
             return "same as the main estimate"
         if "ratio" not in x:
@@ -626,14 +647,17 @@ TABLES = {"pooled": table_pooled, "modulation": table_modulation, "concepts": ta
 # ---------------------------------------------------------------- text
 class Refs:
     def __init__(self, st):
+        """Track bibliography citation order for a review store."""
         self.st, self.order = st, []
 
     def n(self, rid: str) -> int:
+        """Assign or return a study's one-based citation number."""
         if rid not in self.order:
             self.order.append(rid)
         return self.order.index(rid) + 1
 
     def label(self, rid: str) -> str:
+        """Format a study's first author and year for a named citation."""
         from .store import record_of
         rec = record_of(self.st, rid)
         a = re.split(r"[,;]", str(rec.get("authors") or ""))[0].strip()
@@ -642,13 +666,16 @@ class Refs:
 
 
 def cited(plan: dict) -> list[str]:
+    """Extract study IDs referenced by citation markers in a report plan."""
     return re.findall(r"@@?([A-Za-z0-9]+)", " ".join(re.findall(r"\[@[^\]]+\]", yaml.safe_dump(plan, allow_unicode=True, width=10 ** 9))))
 
 
 def render_text(s: str, D: Data, refs: Refs, numbers: dict, counts: dict) -> str:
+    """Render plan text with citations, computed values, and figure links."""
     s = figlib.x(s)
 
     def cite(m):
+        """Replace a citation marker with numbered reference links."""
         parts = [p.strip() for p in m.group(1).split(";")]
         named = [p for p in parts if p.startswith("@@")]
         nums = ", ".join(f"<a href='#ref-{refs.n(p.lstrip('@'))}'>{refs.n(p.lstrip('@'))}</a>" for p in parts)
@@ -656,12 +683,14 @@ def render_text(s: str, D: Data, refs: Refs, numbers: dict, counts: dict) -> str
         return f"{lead}<span class='cite'>[{nums}]</span>"
     s = re.sub(r"\[((?:@@?[A-Za-z0-9]+)(?:\s*;\s*@@?[A-Za-z0-9]+)*)\]", cite, s)
     def pooled(m):
+        """Replace a pooled-result marker with its uniquely matched estimate."""
         hits = pool_of(D, m.group(1))
         return pool_text(D.pooled[hits[0]]) if len(hits) == 1 else "<span class='missing'>[not pooled]</span>"
     s = re.sub(r"\{\{pool:([^}]+)\}\}", pooled, s)
     s = re.sub(r"\{\{n:([^}]+)\}\}", lambda m: str(counts.get(m.group(1).strip(), "<span class='missing'>[?]</span>")), s)
 
     def dirs(m):
+        """Replace a direction marker with study counts for its concept."""
         concept, _, rest = m.group(1).partition("|")
         want, _, setting = rest.partition("|")
         d = D.study_directions(concept.strip(), setting=setting.strip() or None)
@@ -692,12 +721,14 @@ def render_text(s: str, D: Data, refs: Refs, numbers: dict, counts: dict) -> str
 
 # ---------------------------------------------------------------- check and render
 def blocks(plan: dict):
+    """Yield each report section and its content blocks in plan order."""
     for s in plan.get("sections") or []:
         for b in s.get("content") or []:
             yield s, b
 
 
 def _ambiguous(D: Data, name: str, what: str) -> str:
+    """Explain why a plan's pooling reference is absent or ambiguous."""
     hits = pool_of(D, name)
     if not hits:
         every = {(" · ".join(g["group"].values()), g["measure"]): g for g in D.pooling["groups"]}

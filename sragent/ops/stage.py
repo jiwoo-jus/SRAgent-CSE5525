@@ -52,6 +52,7 @@ def _kept(n: dict) -> str | None:
 
 
 def clear_stage(ctx, stage: str) -> dict:
+    """Retire eligible stage outputs while retaining human and rule decisions."""
     st = ctx.store
     if stage == "synthesis":
         edited = [n["id"] for n in st.by_type("synthesis", active_only=True) if _kept(n)]
@@ -73,12 +74,14 @@ def clear_stage(ctx, stage: str) -> dict:
 
 
 def _run(ctx, stage: str, fresh: bool) -> None:
+    """Run through a stage while controlling whether cached answers are read."""
     from .. import pipeline
     with fresh_answers(ctx, fresh):
         pipeline.run(ctx, until="report" if stage == "synthesis" else stage)
 
 
 def _make(stage: str) -> None:
+    """Register clear and fresh-rerun operations for one clearable stage."""
     @operation(f"{stage}.clear", stage, "human", reach=True)
     def clear(ctx, note: str = "") -> dict:
         """Retire the agent's outputs of this stage (kept: what a person decided, confirmed or edited, and rule exclusions)."""

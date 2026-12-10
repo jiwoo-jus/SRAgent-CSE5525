@@ -25,6 +25,7 @@ VERSIONS = ("report_only", "evidence_linked")
 
 
 def _minutes(start: str, end: str) -> float | None:
+    """Compute session minutes from clock times, allowing a midnight crossing."""
     try:
         a, b = (datetime.strptime(x.strip(), "%H:%M") for x in (start, end))
     except ValueError:

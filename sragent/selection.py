@@ -20,23 +20,28 @@ HUMAN_KEYS = ("human_decision", "human_decision_pending_fulltext")
 
 
 def screen_id(rid: str) -> str:
+    """Return the title/abstract screening node ID for a record."""
     return f"screen:{rid}"
 
 
 def elig_id(rid: str) -> str:
+    """Return the full-text eligibility node ID for a record."""
     return f"elig:{rid}"
 
 
 def _active(st, nid):
+    """Return a node only if it exists and is active."""
     n = st.get(nid)
     return n if n and n["status"] == "active" else None
 
 
 def human_decided(d: dict) -> bool:
+    """Check whether decision data includes a human decision or pending one."""
     return any(d.get(k) for k in HUMAN_KEYS)
 
 
 def forwarded(st, rid: str) -> bool:
+    """Check whether active title/abstract screening passed the record onward."""
     sc = _active(st, screen_id(rid))
     return bool(sc and sc["data"].get("decision") in OPEN_AT_TA)
 
@@ -47,6 +52,7 @@ def decision_node(st, rid: str):
     sc = st.get(screen_id(rid))
     if sc is not None and sc["status"] != "active":
         sc = None              # cleared (retired): not screened at title/abstract any more
+    # A full-text or human decision supersedes screening only under these conditions.
     if el and (sc is None or sc["data"].get("decision") in OPEN_AT_TA or human_decided(el["data"])):
         return el
     return sc

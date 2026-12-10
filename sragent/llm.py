@@ -47,10 +47,12 @@ class BudgetExceeded(RuntimeError):
     is saved, and run again after the limit is raised it continues."""
 
     def __init__(self, msg: str, stage: str | None = None, limit: float = 0.0, spent: float = 0.0):
+        """Store the budget limit and spending that stopped a job."""
         super().__init__(msg)
         self.stage, self.limit, self.spent = stage, limit, spent
 
     def record(self) -> dict:
+        """Return a serializable budget-stop record."""
         return {"ts": time.time(), "stage": self.stage, "limit": self.limit, "spent": round(self.spent, 4), "message": str(self)}
 
 
@@ -58,6 +60,7 @@ class Refused(RuntimeError):
     """The model declined the request. Not retried; the tokens are still paid for and recorded."""
 
     def __init__(self, msg: str, pin: int = 0, pout: int = 0):
+        """Record a refusal and its paid input and output tokens."""
         super().__init__(msg)
         self.pin, self.pout = pin, pout
 
@@ -66,6 +69,7 @@ class Truncated(RuntimeError):
     """The reply stopped at max_tokens (thinking counts for reasoning models). Retried with a larger limit."""
 
     def __init__(self, msg: str, pin: int = 0, pout: int = 0):
+        """Record a truncated reply and its paid input and output tokens."""
         super().__init__(msg)
         self.pin, self.pout = pin, pout
 
@@ -154,6 +158,7 @@ class CostTracker:
                                       lim if lim is not None else self.budget, spent))
 
     def _stop(self, e: "BudgetExceeded"):
+        """Persist a budget-stop record when configured and raise the error."""
         if self.log_path:
             self.log_path.with_name("budget_stop.json").write_text(json.dumps(e.record()))
         raise e
@@ -161,8 +166,10 @@ class CostTracker:
     def add(self, stage: str | None, role: str, model: str, tag: str, pin: int, pout: int, cost: float,
             seconds: float, cached: bool, *, endpoint: str | None = None, provider: str | None = None, batch: bool = False,
             prompt: str = ""):
+        """Track a model call and record actual spending separately from cache savings."""
         with self.lock:
             self.spent_equiv += cost
+            # Cached calls count toward equivalent cost, but do not spend the run budget.
             if cached:
                 self.cached_calls += 1
             else:
@@ -194,6 +201,7 @@ class CostTracker:
                                     "error": error, "reply": text}) + "\n")
 
     def summary(self) -> dict:
+        """Summarize spending, calls, cache hits, and per-tag usage."""
         return {"spent_usd": round(self.spent, 4), "spent_this_session_usd": round(self.spent - self.spent_at_start, 4),
                 "budget_usd": self.budget, "by_stage": {k: round(v, 4) for k, v in self.by_stage.items()},
                 "api_calls": self.calls, "cache_hits": self.cached_calls,
@@ -203,6 +211,7 @@ class CostTracker:
 
 class DiskCache:
     def __init__(self, path: str | Path):
+        """Create a thread-protected SQLite response cache."""
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.path = str(path)
         self.lock = threading.Lock()
@@ -210,11 +219,13 @@ class DiskCache:
             c.execute("CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT)")
 
     def get(self, k: str):
+        """Retrieve and decode a cached response by key."""
         with self.lock, sqlite3.connect(self.path) as c:
             row = c.execute("SELECT v FROM cache WHERE k=?", (k,)).fetchone()
         return json.loads(row[0]) if row else None
 
     def set(self, k: str, v: Any):
+        """Store a JSON-serializable response under a cache key."""
         with self.lock, sqlite3.connect(self.path) as c:
             c.execute("INSERT OR REPLACE INTO cache VALUES (?,?)", (k, json.dumps(v)))
 
@@ -243,6 +254,7 @@ def json_object(text: str) -> dict:
 
 
 def _parse_json(text: str) -> Any:
+    """Parse JSON after removing thinking tags and surrounding prose or fences."""
     if text is None:
         raise ValueError("empty response")
     t = _THINK.sub("", text).strip()
@@ -290,6 +302,7 @@ class LLM:
     def __init__(self, cfg: dict, c: dict, tracker: CostTracker, cache: DiskCache | None,
                  mock_fn: Callable[[list[dict], str], str] | None = None, local_pool=None,
                  stage: str | None = None, role: str = "writer"):
+        """Initialize the configured model provider, credentials, and shared services."""
         self.stage, self.role = stage, role     # what its calls are booked to (usage.jsonl); role also routes local endpoints
         self.c = c
         self._config_dir = cfg.get("_config_dir")
@@ -332,9 +345,11 @@ class LLM:
 
     @property
     def name(self) -> str:
+        """Return the provider-qualified model name."""
         return f"{self.provider}:{self.model}"
 
     def _cost(self, pin: int, pout: int) -> float:
+        """Calculate token cost using the applicable configured pricing tier."""
         p = self.c.get("pricing") or {}
         long = p.get("long_context")   # a catalog entry may charge higher rates once a prompt exceeds a threshold
         if long and pin > int(long.get("threshold_tokens", 0)):
@@ -342,6 +357,7 @@ class LLM:
         return pin / 1e6 * float(p.get("input_per_m", 0)) + pout / 1e6 * float(p.get("output_per_m", 0))
 
     def _key(self, messages: list[dict], json_out: bool, temperature: float, max_tokens: int) -> str:
+        """Hash request settings that determine a cached model response."""
         return hashlib.sha256(json.dumps([self.provider, self.model, messages, json_out, temperature, max_tokens,
                                           self.c.get("reasoning_effort"), self.c.get("extra_body") or {}],
                                          sort_keys=True).encode()).hexdigest()
@@ -519,9 +535,11 @@ class LLM:
         raise UnusableReply(f"{self.name}: no answer within {steps} tool calls (tag={tag})")
 
     def _local_chat(self, messages, json_out, tag, max_tokens, temperature, use_cache, pid: str = ""):
+        """Run a local endpoint request with caching and JSON repair retries."""
         from .local import completion, LocalRequestError
 
         def request(entry, url, headers, model):
+            """Call one leased endpoint and record or cache its response."""
             payload = {"model": model, "messages": messages, "max_tokens": max_tokens,
                        "temperature": temperature}
             if json_out and self.c.get("json_mode", True):
@@ -574,6 +592,7 @@ class LLM:
         return self.local_pool.run(self.role, self.model, self.local_key, request)
 
     def _call(self, messages, json_out, max_tokens, temperature, schema=None):
+        """Dispatch a model request and return text with token counts."""
         if self.provider == "mock":
             text = self.mock_fn(messages, "json" if json_out else "text")
             return text, sum(len(m["content"]) // 4 for m in messages), len(text) // 4
@@ -622,6 +641,7 @@ class LLM:
         return kw
 
     def _anthropic_params(self, messages, json_out, max_tokens, schema=None) -> dict[str, Any]:
+        """Build Anthropic Messages API parameters for the configured response."""
         system, msgs = _to_anthropic(messages)
         if json_out and self.c.get("json_mode", True):
             system = f"{system}\n\n{JSON_ONLY}" if system else JSON_ONLY
@@ -684,6 +704,7 @@ class LLM:
         return held
 
     def _anthropic_batch(self, todo: dict, max_tokens: int, schema) -> str:
+        """Submit Anthropic batch requests and return their batch ID."""
         extra = self.c.get("extra_body") or {}
         requests = [{"custom_id": k, "params": {**self._anthropic_params(ms, True, max_tokens, schema), **extra}} for k, (ms, _) in todo.items()]
         return self.client.with_options(max_retries=5).messages.batches.create(requests=requests).id
@@ -708,6 +729,7 @@ class LLM:
                                                                        completion_window="24h").id
 
     def _genai(self):
+        """Create a Google Gen AI client using the configured Gemini key."""
         from google import genai
         key = load_secrets(self.c.get("api_env"), self._config_dir).get("gemini_api_key")
         return genai.Client(api_key=key)
@@ -847,16 +869,20 @@ class _BytesFile:
     """In-memory bytes with a name, for an upload that wants a file."""
 
     def __init__(self, data: bytes, name: str):
+        """Wrap upload bytes in a named in-memory file."""
         import io
         self._b, self.name = io.BytesIO(data), name
 
     def read(self, *a):
+        """Read bytes from the underlying in-memory file."""
         return self._b.read(*a)
 
     def seek(self, *a):
+        """Move the underlying file's current position."""
         return self._b.seek(*a)
 
     def tell(self):
+        """Return the underlying file's current position."""
         return self._b.tell()
 
 
@@ -890,6 +916,7 @@ class LLMHub:
     """One client per (stage, role), sharing a tracker, a cache and (for local models) one endpoint pool."""
 
     def __init__(self, cfg: dict, run_dir: str | Path, mock_fn=None):
+        """Initialize shared usage tracking, cache, and lazy model clients."""
         self.cfg = cfg
         from .config import budget_limits
         self.tracker = CostTracker(budget_limits(cfg), Path(run_dir) / "usage.jsonl")
@@ -914,5 +941,6 @@ class LLMHub:
             return self._clients[(stage, role)]
 
     def close(self):
+        """Close the shared local endpoint pool, if one was created."""
         if self._local_pool is not None:
             self._local_pool.close()

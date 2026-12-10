@@ -21,15 +21,18 @@ ROB_COLOR = {"low": "#3a9d5d", "some_concerns": "#e0b23a", "high": "#cf4b3f", "u
 
 
 def x(s) -> str:
+    """Escape text for inclusion in SVG markup."""
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _svg(w: float, h: float, body: list[str]) -> str:
+    """Wrap SVG elements in a sized canvas with a white background."""
     return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w:.0f} {h:.0f}' width='{w:.0f}' height='{h:.0f}' {FONT} font-size='12'>"
             f"<rect width='{w:.0f}' height='{h:.0f}' fill='white'/>" + "".join(body) + "</svg>")
 
 
 def wrap(text: str, width: int) -> list[str]:
+    """Wrap text at word boundaries near the requested character width."""
     out, cur = [], ""
     for word in str(text).split():
         if cur and len(cur) + 1 + len(word) > width:
@@ -49,6 +52,7 @@ def study_direction(dirs: set) -> str:
 
 
 def legend(xp: float, yp: float, keys=("increase", "decrease", "mixed", "no change"), suffix: str = "") -> str:
+    """Draw a legend for the requested effect-direction symbols."""
     out, cx = [], xp
     for k in keys:
         out.append(f"<text x='{cx}' y='{yp}' fill='{DIR_COLOR[k]}' font-size='13'>{DIR_MARK[k]}</text>"

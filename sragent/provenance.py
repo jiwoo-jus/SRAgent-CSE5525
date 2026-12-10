@@ -32,15 +32,18 @@ class NotAllowed(Exception):
 
 
 def mode(ctx) -> str:
+    """Resolve the review's human-involvement mode."""
     m = (ctx.cfg.get("pipeline") or {}).get("human_mode", "human_in_the_loop")
     return m if m in MODES else "human_in_the_loop"
 
 
 def _path(run_dir) -> Path:
+    """Return the provenance event log path for a run."""
     return Path(run_dir) / "provenance.jsonl"
 
 
 def record(ctx, category: str, action: str, **data) -> dict:
+    """Append a categorized human-input event and mark agent-only violations."""
     assert category in CATEGORIES, category
     e = {"ts": time.time(), "mode": mode(ctx), "category": category, "action": action, **data}
     if category == "human_judgment" and mode(ctx) == "agent_only":
@@ -67,10 +70,12 @@ def file_sha(p: Path) -> str:
 
 
 def file_digest(p: Path) -> dict:
+    """Identify a supplied file without storing its contents in the event log."""
     return {"file": p.name, "bytes": p.stat().st_size, "sha256": file_sha(p)}
 
 
 def events(run_dir) -> list[dict]:
+    """Read available provenance events, ignoring lines that cannot be decoded."""
     p = _path(run_dir)
     if not p.exists():
         return []

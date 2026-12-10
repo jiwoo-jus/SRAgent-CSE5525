@@ -27,6 +27,7 @@ from .. import selection
 
 
 def fulltext_dir(ctx: Ctx) -> Path:
+    """Ensure the configured full-text directory and reviewer instructions exist."""
     o = (ctx.cfg.get("pipeline") or {}).get("fulltext_dir")
     d = Path(o) if o else ctx.run_dir / "fulltext"
     if not d.is_dir():
@@ -43,6 +44,7 @@ def fulltext_dir(ctx: Ctx) -> Path:
 
 
 def local_file(ctx: Ctx, rid: str) -> Path | None:
+    """Find a nonempty reviewer-supplied PDF or text file by record ID or PMID."""
     d = fulltext_dir(ctx)
     rec = (ctx.store.get(f"rec:{rid}") or {}).get("data", {})
     names = [rid]
@@ -57,11 +59,13 @@ def local_file(ctx: Ctx, rid: str) -> Path | None:
 
 
 def secrets(ctx: Ctx) -> dict:
+    """Load credentials configured for this run's full-text sources."""
     from ..config import load_secrets
     return load_secrets(ctx.cfg["llm_defaults"].get("api_env"), ctx.cfg.get("_config_dir"))
 
 
 def contact_email(ctx: Ctx) -> str:
+    """Resolve the contact email from configuration or credentials."""
     return ctx.cfg.get("contact_email") or secrets(ctx).get("contact_email") or ""
 
 
@@ -141,6 +145,7 @@ def backfill_fetched_files(ctx: Ctx) -> dict:
 
 
 def _parse(ctx: Ctx, path: Path) -> tuple[str, str]:
+    """Parse a supplied file while allowing budget exhaustion to stop the job."""
     from ..docparse import parse_file
     from ..llm import BudgetExceeded
     try:
@@ -188,6 +193,7 @@ def wrong_paper(rec: dict, text: str, path: Path | None = None) -> bool:
 
 
 def rid_of(p: Path) -> str:
+    """Extract the record ID from a primary or supplementary file name."""
     return p.stem.split("_supp")[0]
 
 
@@ -323,6 +329,7 @@ def waiting_for_pdfs(ctx: Ctx) -> int:
 
 
 def write_needed_pdfs(ctx: Ctx) -> Path:
+    """Write the current list of requested full texts as a CSV file."""
     rows = needed_pdfs(ctx)
     p = fulltext_dir(ctx) / "needed_pdfs.csv"
     with open(p, "w", newline="") as f:
@@ -336,6 +343,7 @@ def write_needed_pdfs(ctx: Ctx) -> Path:
 
 @lru_cache(maxsize=4096)
 def _sha(path: str, size: int, mtime_ns: int) -> str:
+    """Hash a file, with size and modification time included in the cache key."""
     return provenance.file_sha(Path(path))
 
 

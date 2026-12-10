@@ -14,6 +14,7 @@ from pathlib import Path
 
 
 def _clean(t: str) -> str:
+    """Normalize line wrapping and whitespace in text extracted from a PDF."""
     t = t.replace("\r", "")
     t = re.sub(r"-\n(?=[a-z])", "", t)              # de-hyphenate line breaks
     t = re.sub(r"(?<![.!?:;\n])\n(?!\n)", " ", t)     # join wrapped lines inside paragraphs
@@ -22,6 +23,7 @@ def _clean(t: str) -> str:
 
 
 def pdf_to_text(path: str | Path) -> str:
+    """Extract text with page markers, falling back to pypdf when needed."""
     path = Path(path)
     pages: list[str] = []
     if shutil.which("pdftotext"):
@@ -31,6 +33,7 @@ def pdf_to_text(path: str | Path) -> str:
             pages = out.split("\f")
         except (subprocess.SubprocessError, OSError):
             pages = []
+    # A missing or empty pdftotext result still gets a pure-Python extraction attempt.
     if not any(p.strip() for p in pages):
         from pypdf import PdfReader
         reader = PdfReader(str(path))
@@ -63,6 +66,7 @@ OCR_DPI = 300
 
 
 def ocr_available() -> bool:
+    """Check whether both PDF image rendering and OCR tools are installed."""
     return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
 
 

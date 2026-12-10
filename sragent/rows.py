@@ -30,6 +30,7 @@ ROW_KEYS = ("evidence", "note")          # what every row carries beside its col
 
 
 def is_rows(field: dict) -> bool:
+    """Check whether an extraction field contains structured result rows."""
     return field.get("kind") == "rows"
 
 
@@ -100,6 +101,7 @@ def schema(field: dict) -> dict:
 
 
 def _num(v):
+    """Convert a single numeric value, returning None for ranges or invalid text."""
     if v is None or isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
@@ -124,6 +126,7 @@ def clean(field: dict, raw) -> list[dict]:
             v = r.get(c["name"])
             if c["type"] == "number":
                 n = _num(v)
+                # Preserve unparseable reported values for review instead of discarding them.
                 if n is None and str(v if v is not None else "").strip() not in ("", "NR", "null"):
                     off.append(c["name"])          # not one number ("75-150", "10^-4"): kept as written and marked
                     n = str(v).strip()

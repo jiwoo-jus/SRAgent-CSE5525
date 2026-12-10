@@ -17,11 +17,13 @@ class Judge:
     """Calls the judge model and logs every decision (for judge validation / human audit)."""
 
     def __init__(self, ctx: Ctx, out_dir: Path, role: str = "judge"):
+        """Bind the evaluation context, output directory, and judge role."""
         self.ctx, self.role = ctx, role
         self.log_path = out_dir / f"{role}_log.jsonl"
         self.out_dir = out_dir
 
     def __call__(self, kind: str, prompt: str, label_key: str, meta: dict | None = None, tag: str = "judge") -> dict:
+        """Ask the judge model and append its decision and prompt to the log."""
         llm = self.ctx.hub.model(None, self.role)
         res = llm.chat([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": prompt}],
                        tag=f"{tag}_{kind}")
@@ -35,6 +37,7 @@ class Judge:
 
 
 def prf(tp: int, fp: int, fn: int) -> dict:
+    """Calculate precision, recall, and F scores from classification counts."""
     p = tp / (tp + fp) if tp + fp else None
     r = tp / (tp + fn) if tp + fn else None
     f1 = 2 * p * r / (p + r) if p and r else None
@@ -43,6 +46,7 @@ def prf(tp: int, fp: int, fn: int) -> dict:
 
 
 def cohen_kappa(a: list, b: list) -> float | None:
+    """Calculate agreement corrected for chance over nonmissing paired labels."""
     pairs = [(x, y) for x, y in zip(a, b) if x is not None and y is not None]
     if not pairs:
         return None
@@ -65,10 +69,12 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple | None:
 
 
 def save(out_dir: Path, name: str, obj):
+    """Write an evaluation result as a named JSON file."""
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.json").write_text(json.dumps(obj, indent=1, default=str))
 
 
 def short(obj, n: int = 1500) -> str:
+    """Format an object as text, truncating it to the requested length."""
     s = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)
     return s if len(s) <= n else s[:n] + "…"

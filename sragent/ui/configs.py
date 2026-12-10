@@ -75,12 +75,14 @@ def budget_lines(total_usd: float) -> list[str]:
 
 class Library:
     def __init__(self, root: str | os.PathLike):
+        """Initialize the configuration library rooted at the given directory."""
         self.root = Path(root).resolve()
         self.base = self.root.parent
         self.catalog_path = self.root / "models.yaml"   # the model catalog (provider and price per model)
 
     # ------------------------------------------------------------ paths
     def rel(self, p: str | os.PathLike) -> str:
+        """Format a path relative to the project root when possible."""
         p = Path(p).resolve()
         try:
             return p.relative_to(self.base).as_posix()
@@ -102,6 +104,7 @@ class Library:
         return p
 
     def kind_of(self, p: Path) -> str:
+        """Classify a library path as a run, topic, catalog, or other file."""
         if p == self.catalog_path:
             return "catalog"
         if p.name == "topic.yaml":
@@ -114,11 +117,13 @@ class Library:
         return "other"
 
     def _yaml_files(self) -> list[Path]:
+        """List nonhidden YAML files under the configuration root."""
         return sorted(p for p in self.root.rglob("*.y*ml")
                       if p.suffix in (".yaml", ".yml") and not any(x.startswith(".") for x in p.relative_to(self.root).parts))
 
     # ------------------------------------------------------------ listing
     def run_summary(self, p: Path) -> dict:
+        """Describe a run file; expose loading errors in the library listing."""
         parts = p.relative_to(self.root).parts
         row = {"path": self.rel(p), "kind": parts[0], "topic": "/".join(parts[1:-1]), "name": p.stem,
                "template": "_template" in parts, "mtime": p.stat().st_mtime}
@@ -136,6 +141,7 @@ class Library:
                 "run_dir": self.rel(rd), "status": run_status(rd), "spent_usd": _spent(rd)}
 
     def listing(self) -> dict:
+        """Group discoverable configuration files for the web interface."""
         runs, topics, models, other = [], [], [], []
         for p in self._yaml_files():
             k = self.kind_of(p)
@@ -175,6 +181,7 @@ class Library:
 
     # ------------------------------------------------------------ read / check / save
     def read(self, path: str) -> dict:
+        """Read a permitted config file with its type and modification time."""
         p = self.resolve(path)
         return {"path": self.rel(p), "kind": self.kind_of(p), "text": p.read_text(), "mtime": p.stat().st_mtime}
 
@@ -245,6 +252,7 @@ class Library:
 
     @staticmethod
     def _check_topic(data: dict, errors: list, warnings: list) -> None:
+        """Append validation errors and warnings for a topic definition."""
         t = data.get("topic")
         if not isinstance(t, dict):
             errors.append("a topic file holds one key, topic:, with the review question, criteria, records and fields")
@@ -280,6 +288,7 @@ class Library:
                 errors.append(f"topic.rob_domains[{i}] needs a name")
 
     def _check_run(self, p: Path, text: str, data: dict, errors: list, warnings: list, out: dict) -> None:
+        """Validate a run file with its includes and report loading problems."""
         unknown = set(data) - RUN_KEYS
         if unknown:
             warnings.append("unknown keys (ignored): " + ", ".join(sorted(unknown)))
@@ -352,6 +361,7 @@ class Library:
         return out
 
     def save(self, path: str, text: str, mtime: float | None = None, create: bool = False) -> dict:
+        """Check and save a config file, detecting stale editor versions."""
         p = self.resolve(path, must_exist=False)
         if create and p.exists():
             return {"ok": False, "message": f"{self.rel(p)} already exists"}
@@ -510,6 +520,7 @@ class Library:
 
     @staticmethod
     def _name(s: str, what: str) -> str:
+        """Validate a user-provided configuration file or folder name."""
         s = (s or "").strip().removesuffix(".yaml")
         if not NAME_RE.match(s) or s.startswith("_"):
             raise ValueError(f"{what}: use letters, digits, _ . - (not starting with _)")
@@ -537,6 +548,7 @@ class Library:
             vals.setdefault(f"llm_defaults.{k}", v)
 
         def section(sec: str, comment: str, extra: dict | None = None) -> list[str]:
+            """Render one configured YAML section with explanatory comments."""
             rows = [(s, vals[s.key]) for s in settings.SETTINGS if s.section == sec and s.key in vals]
             if not rows and not extra:
                 return []
@@ -637,6 +649,7 @@ class Library:
                 "check": self.check(self.rel(rp), rp.read_text())}
 
     def duplicate(self, b: dict) -> dict:
+        """Copy an existing configuration to a new name in the same folder."""
         src = self.resolve(b.get("path") or "")
         name = self._name(b.get("name"), "new file name")
         p = src.parent / f"{name}.yaml"
@@ -686,10 +699,12 @@ def _comment(rest: str) -> str:
 
 
 def _flow(d: dict) -> str:
+    """Render a mapping's items for an inline YAML entry."""
     return ", ".join(f"{k}: {json.dumps(v, ensure_ascii=False) if k == 'description' else v}" for k, v in d.items())
 
 
 def _spent(rd: Path) -> float:
+    """Sum review and evaluation spending recorded for a run."""
     tot = 0.0
     for p in [rd / "usage.jsonl", *sorted((rd / "eval" / "runs").glob("*/usage.jsonl"))]:
         if p.exists():

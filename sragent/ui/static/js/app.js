@@ -1,3 +1,4 @@
+/* Shared application state, routing, and UI helpers used by the page scripts. */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const trunc = (s, n) => { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
@@ -38,6 +39,7 @@ const CFG = new URLSearchParams(location.search).get("config") || "";
 const U = path => CFG ? path + (path.includes("?") ? "&" : "?") + "config=" + encodeURIComponent(CFG) : path;
 document.addEventListener("DOMContentLoaded", () => { const r = document.getElementById("reportlink"); if (r && CFG) r.href = U("/report"); });
 async function api(path, body){
+  // Keep requests attached to the selected run file and surface non-JSON responses.
   const r = await fetch(U(path), body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
   try { return await r.json(); } catch(e) { return {ok:false, error:`HTTP ${r.status}`}; }
 }
@@ -108,6 +110,7 @@ function activate(t, noload){
 function go(hash){ if (location.hash !== hash) history.pushState(null, "", hash); route(); }
 function route(){
   const [t0, rid, arg] = location.hash.replace(/^#\/?/, "").split("/");
+  // Navigation away from an edited configuration requires explicit confirmation.
   if (CF.dirty && !(t0 === "configs" && rid === "edit" && decodeURIComponent(arg||"") === CF.path)) {
     if (!confirm("Discard your unsaved changes to " + CF.path + "?")) { history.pushState(null, "", "#/configs/edit/" + encodeURIComponent(CF.path)); return; }
     CF.dirty = false;

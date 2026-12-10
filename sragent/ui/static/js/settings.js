@@ -40,6 +40,7 @@ let RS = null;
 async function loadRunSettings(){
   RS = {config: CFG, view: null, edits: {}, adv: RS ? RS.adv : false};
   const v = await api("/api/settings");
+  // Do not install a response after the selected configuration has changed.
   if (!RS || RS.config !== CFG) return;
   RS.view = v;
   if (tab === "settings") renderSettings();

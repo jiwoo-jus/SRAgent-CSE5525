@@ -52,11 +52,13 @@ def _text_source(fd: dict) -> str:
 
 
 def _title(st, rid: str) -> str:
+    """Return a study title shortened for a stage row."""
     r = record_of(st, rid)
     return (r.get("title") or "(no title)")[:160]
 
 
 def _row(st, rid: str, derived: dict, node: dict | None, **cols) -> dict:
+    """Build a stage row with its flags and dependency-staleness reasons."""
     n = node or {}
     notes = [f["text"] for f in attention.open_flags(st, n, derived)] if n else []
     stale = graph.stale_reasons(st, n["id"]) if n and n.get("status") == "active" else []
@@ -65,6 +67,7 @@ def _row(st, rid: str, derived: dict, node: dict | None, **cols) -> dict:
 
 
 def _items(ctx, key: str, derived: dict) -> list[dict]:
+    """Build display rows and available actions for one stage."""
     st = ctx.store
     rows = []
     if key == "protocol":
@@ -181,6 +184,7 @@ def _eligibility_verify(ctx) -> tuple[tuple, dict, int]:
 
 
 def _status(spec, rows: list[dict], waiting: int, st) -> str:
+    """Derive stage status from waiting decisions, stale rows, and start state."""
     if waiting:
         return "needs you"
     if any(r["stale"] for r in rows):
@@ -212,6 +216,7 @@ def spent_by_cell(ctx) -> dict[tuple, float]:
 
 
 def stage_page(ctx, key: str, job: dict | None = None, jobs: list[dict] | None = None) -> dict:
+    """Assemble a stage's toolbar, outputs, status, and job information."""
     from .. import engine
     from ..config_lock import STAGE_STARTED, cell
     st = ctx.store
@@ -338,6 +343,7 @@ def _downloads(ctx, key: str) -> list[dict]:
 
 
 def _job_stage(j: dict) -> str | None:
+    """Identify the stage associated with an operation or background job."""
     if j.get("action") == "op":
         return j.get("op", "").split(".")[0]
     return {"sync": "synthesis", "reassess_rob": "rob"}.get(j.get("action"))

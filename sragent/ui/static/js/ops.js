@@ -29,6 +29,7 @@ function reassessChoice(r, mode){
       ${opt("needed", "Read only those that could come back", "The others stay excluded and show “Not assessed” on this criterion.")}</div></div>`;
 }
 function previewDialog(name, args, label){
+  // Resolve only after the reviewer chooses an action or dismisses the preview.
   return new Promise(async resolve => {
     closeModal();
     const box = document.createElement("div");
@@ -97,6 +98,7 @@ async function runOp(name, args, label, extra){   // extra: {agent} a model pick
   else if (o.kind === "llm" && !confirm(await costQuestion(name, args, label))) return null;
   const r = await api("/api/op", {name, args, ...(extra || {})});
   toast(r.message || r.error || (r.ok ? "Done" : "Failed"), !r.ok);
+  // Updating dependents is a separate operation and only follows a successful change.
   if (r.ok && choice === "apply+update") {         // the update was previewed with the change: no second question
     const u = await api("/api/op", {name: "update_all", args: {}});
     toast(u.message || u.error || "Update queued", !u.ok);

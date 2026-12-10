@@ -56,10 +56,12 @@ class Setting:
 
     @property
     def section(self) -> str | None:
+        """Return the configuration section for a dotted key, if any."""
         return self.key.split(".", 1)[0] if "." in self.key else None
 
     @property
     def name(self) -> str:
+        """Return the final component of the setting key."""
         return self.key.rsplit(".", 1)[-1]
 
 
@@ -322,6 +324,7 @@ def defaults(base: dict) -> dict:
 
 
 def get(cfg: dict, key: str):
+    """Look up a setting by dotted key, returning None when it is absent."""
     cur = cfg
     for part in key.split("."):
         if not isinstance(cur, dict):
@@ -422,6 +425,7 @@ def new_review(mode: str, given: dict, benchmark: bool) -> dict:
 # ---------------------------------------------------------------- README
 
 def _code(v) -> str:
+    """Format a default value in configuration-style notation."""
     if v is None:
         return "null"
     if isinstance(v, bool):
@@ -432,6 +436,7 @@ def _code(v) -> str:
 
 
 def _values(s: Setting) -> str:
+    """Describe the allowed values of a setting for documentation."""
     if s.kind == "bool":
         return "`true`, `false`"
     if s.kind in ("choice",):
@@ -478,6 +483,7 @@ def write_readme(path) -> bool:
 
 
 def readme_current(path) -> bool:
+    """Check whether the generated README settings block matches the registry."""
     from pathlib import Path
     text = Path(path).read_text()
     i, j = text.find(README_START), text.find(README_END)

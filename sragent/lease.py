@@ -11,21 +11,28 @@ The holder's pid and command are written into the file, so a waiting process can
 """
 from __future__ import annotations
 
-import fcntl
 import os
 import sys
 import time
+
+if os.name == "nt":  # windows
+    import msvcrt
+else:
+    import fcntl
+
 from pathlib import Path
 
 _held: dict[str, tuple] = {}     # run_dir -> (open file, depth): re-entrant within one process
 
 
+# All callers use the same lease file under the run directory.
 def _path(run_dir) -> Path:
     p = Path(run_dir)
     p.mkdir(parents=True, exist_ok=True)
     return p / ".lease"
 
 
+# Holder text is informational; failure to read it does not imply a free lock.
 def holder(run_dir) -> str:
     try:
         return _path(run_dir).read_text().strip()
@@ -33,6 +40,7 @@ def holder(run_dir) -> str:
         return ""
 
 
+# Reentrant acquisitions share a file lock and count releases in this process.
 def try_acquire(run_dir) -> bool:
     key = str(Path(run_dir).resolve())
     if key in _held:
@@ -41,7 +49,16 @@ def try_acquire(run_dir) -> bool:
         return True
     f = open(_path(run_dir), "a+")
     try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Nonblocking acquisition lets UI callers queue work rather than wait.
+        if os.name == "nt":  # windows
+            f.seek(0, os.SEEK_END)
+            if f.tell() == 0:
+                f.write("\0")
+                f.flush()
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         f.close()
         return False
@@ -53,6 +70,7 @@ def try_acquire(run_dir) -> bool:
     return True
 
 
+# CLI callers can wait indefinitely or fail after a caller-supplied timeout.
 def acquire(run_dir, timeout: float | None = None, say=print) -> None:
     """Wait for the run folder (timeout None: as long as it takes)."""
     t0, told = time.time(), False
@@ -65,7 +83,9 @@ def acquire(run_dir, timeout: float | None = None, say=print) -> None:
         time.sleep(0.5)
 
 
+# Do not unlock the file until the outermost acquisition is released.
 def release(run_dir) -> None:
+    """Release one acquisition and unlock the file at the outermost release."""
     key = str(Path(run_dir).resolve())
     if key not in _held:
         return
@@ -77,6 +97,10 @@ def release(run_dir) -> None:
     try:
         f.seek(0)
         f.truncate()
-        fcntl.flock(f, fcntl.LOCK_UN)
+        if os.name == "nt":  # windows
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_UN)
     finally:
         f.close()

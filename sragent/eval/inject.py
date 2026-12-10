@@ -30,6 +30,7 @@ def topic_fields(ctx: Ctx, drugs: bool = True) -> list[str]:
 
 
 def alter_number(value: str, rnd: random.Random) -> str | None:
+    """Alter one nonzero number in a value for a controlled error."""
     nums = [m for m in NUM.finditer(value) if float(m.group(1)) not in (0.0,)]
     if not nums:
         return None
@@ -46,6 +47,7 @@ def alter_number(value: str, rnd: random.Random) -> str | None:
 
 
 def inject_extraction(ctx: Ctx, rid: str, rnd: random.Random, used_fields=()) -> dict | None:
+    """Plant a numeric extraction error and return its original and altered values."""
     n = ctx.store.get(f"ext:{rid}")
     if not n:
         return None
@@ -68,6 +70,7 @@ def inject_extraction(ctx: Ctx, rid: str, rnd: random.Random, used_fields=()) ->
 
 
 def inject_eligibility(ctx: Ctx, rid: str, structural: bool = True) -> dict | None:
+    """Plant an exclusion on a met criterion, optionally excluding dependent outputs."""
     st = ctx.store
     from ..selection import decision_node
     n = decision_node(st, rid)
@@ -109,6 +112,7 @@ def inject_eligibility(ctx: Ctx, rid: str, structural: bool = True) -> dict | No
 
 
 def inject_rob(ctx: Ctx, rid: str, rnd: random.Random) -> dict | None:
+    """Change one low-risk domain to high risk for a controlled evaluation."""
     n = ctx.store.get(f"rob:{rid}")
     if not n:
         return None
@@ -129,6 +133,7 @@ def inject_rob(ctx: Ctx, rid: str, rnd: random.Random) -> dict | None:
 
 
 def inject_synthesis(ctx: Ctx, sid: str) -> dict | None:
+    """Use the model to plant an overgeneralization in a synthesis statement."""
     n = ctx.store.get(sid)
     if not n:
         return None
