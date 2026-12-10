@@ -19,8 +19,9 @@ The work not done yet, in the order planned (2026-12-06). How the pipeline works
 ## 2. Evaluation on the current code (paid)
 
 - Finish v4 at development sizes: agent-only on all five topics (`--suite all`; done for selenium_rodents,
-  biosimilar_retransition and emicizumab_pk) and human-in-the-loop on biosimilar_retransition (done) and
-  selenium_rodents (`--suite e2e,screening,review`). A review costs $3–11 and an agent-only evaluation $18–26.
+  biosimilar_retransition and emicizumab_pk) and human-in-the-loop on biosimilar_retransition and
+  selenium_rodents (`--suite e2e,screening,review`; both done). bpd_psychotherapy and mas_still_therapy wait for
+  their PDFs. A review costs $3–11 and an agent-only evaluation $18–26.
 - Import the two audit sheets (one labeller each, the topic's owner) and the four reading-study answer sheets
   (emicizumab_pk sets A and B, crossed between the two members, 30 minutes per session).
 - Then run at paper sizes: more Claim 1 sets and repeats, more Claim 2 cases per type, a final seed apart from the

@@ -633,7 +633,7 @@ The v4 run files use development sizes (`claim1_sets: 3`, `claim1_repeats: 1`, `
 
 ## 11. Results
 
-The v4 runs (section 10.0) are under way. Each complete evaluation run is logged in docs/RESULTS.md; its discussion goes here once both conditions of the paired topics are evaluated.
+The v4 runs (section 10.0) are under way. Each complete evaluation run is logged in docs/RESULTS.md; both conditions of the two paired topics are evaluated, and their discussion goes here once the audit sheets and the reading-study answers are in.
 
 ---
 
