@@ -15,7 +15,7 @@ The full documentation (data, workflow, inputs and outputs, evaluation design an
 | `screen`     | Judges each criterion with cited sentences, derives a decision by rule; final inclusion only after a full-text review         | `screen:<rid>`                      |
 | `retrieve`   | Gets full text from your files, Europe PMC, or a legal open-access copy; scanned PDFs are read by local text recognition (no model calls) | `ft:<rid>`                          |
 | `eligibility`| Screens each retrieved record on its full text, and reads PDFs you add for forwarded studies; undecided ones wait for a person | `elig:<rid>`                        |
-| `snowball`   | Follows references and citations of the included studies                                                                      | new `rec:<rid>` nodes               |
+| `snowball`   | Follows references and citations of the included studies                                                                      | new `rec:<rid>` nodes (none with `citation_chasing_adds_records: false`: found records are only marked) |
 | `extract`    | Extracts configured fields with source sentences (a rows item gives one row per result, for pooling); checks drug and disease terms against RxNorm, PubChem, ChEMBL, and MONDO | `ext:<rid>`, `meta_rows.csv`        |
 | `rob`        | Drafts quality judgments per domain with evidence                                                                             | `rob:<rid>`                         |
 | `synthesis`  | Pools the rows by code under the topic's pooling plan (random effects, forest plots), then writes cited statements (one per pooled group, plus what was not pooled) and checks each against the data it was written from | `meta/`, `syn:<id>`                 |
@@ -37,11 +37,11 @@ The benchmark has five topics, each a published review from the SYNERGY dataset 
 
 | Run file | Models · records · people |
 |---|---|
-| `benchmark/<topic>/v4_agentonly.yaml` | Sonnet writer (medium; high for protocol, search, extraction, synthesis), GPT verifier · all · agent only (evaluation condition 1) |
+| `benchmark/<topic>/v4_agentonly.yaml` | Sonnet writer (medium; high for protocol, search, extraction, synthesis, feedback), GPT verifier; screening and full-text screening through the batch API; review cap $40 · all · agent only (evaluation condition 1) |
 | `benchmark/<topic>/v4_humanloop.yaml` | the same · all · human in the loop (evaluation condition 2) |
-
-In both v4 conditions people add PDFs once, before full-text screening, and both runs get the same files; the PDFs nobody could get are then declared not obtainable. Citation chasing adds no papers there (`citation_chasing_adds_records: false`): it only marks the records already in the benchmark's set that it finds. Details: GUIDE.md, "PDFs in the v4 runs".
 | `review/_template/run.yaml` | `gemini` provider · all · human in the loop (template) |
+
+In both v4 conditions people add PDFs once, before full-text screening, and both runs get the same files; the PDFs nobody could get are then declared not obtainable. Citation chasing adds no papers there (`citation_chasing_adds_records: false`): it only marks the records already in the benchmark's set that it finds. In v4 the human-in-the-loop condition is run on biosimilar_retransition and selenium_rodents; the other three topics are agent-only. Details: GUIDE.md, "PDFs in the v4 runs".
 
 Details and how to write a config: `configs/README.md`; every setting with its default and meaning is in its **Keys** tables, generated from one list (`sragent/settings.py`). The settings that shape a review most: `budget` (a total and a limit per stage), `human_mode`, `fulltext_unclear`, `verify_screening` (`off` < `pending` < `conflict` < `full_text` < `all`: which screening decisions a second agent reads), `verify_rob`, `reassess_excluded`, `confirm_search`, `wait_for_pdfs`, `citation_chasing`, `citation_chasing_adds_records`, `stage_audits`, `batch_stages` and `skip_stages`. Each can be changed in the web interface (Settings → Run settings; a setting fixed once the review has started is locked there).
 
@@ -106,7 +106,7 @@ Tests run offline (network access is blocked) and use no API credits. `tests/tes
 ```
 sragent/    pipeline, stages, sources, feedback, evaluation, web interface, LLM and local-model clients
 configs/    the model catalog, benchmark and review topics with their run files (see configs/README.md)
-data/       bundled SYNERGY records for the example
+data/       the SYNERGY records of the five benchmark topics
 docs/       how the pipeline works (pipeline.md), screenshots of the web interface, the results log (RESULTS.md) and what is left to do (roadmap.md)
 tests/      offline tests
 ```

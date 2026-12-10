@@ -3,7 +3,7 @@
 Calls per stage are counted from the current review state (or projected from typical ratios before
 the stage's inputs exist). Tokens per call come from your own past runs when available
 (usage.jsonl in any run directory, matched by stage and model), otherwise from the defaults below,
-which were measured in the v1/v2 runs. Reasoning effort mostly changes output (thinking) tokens.
+which were measured on earlier benchmark runs. Reasoning effort mostly changes output (thinking) tokens.
 """
 from __future__ import annotations
 
@@ -35,7 +35,9 @@ DEFAULTS = {
     "synthesis_verify": (10000, 60, 1500),
     "synthesis_repair": (10000, 500, 2500),
     "feedback": (12000, 1200, 4000),
-    "synthesis_integrate": (12000, 1500, 4000),   # a new study taken into the synthesis: its data, the statements, the table
+    "synthesis_integrate": (12000, 4000, 10000),  # a new study taken into the synthesis: its data, the statements, the table
+                                                  #   (it writes the statements again: 7,000 to 16,600 out at high effort,
+                                                  #   biosimilar human-in-the-loop review, 13 to 46 studies)
 }
 # estimate rows -> the (stage, role) whose model does that work (config.model_for)
 ROW_CELL = {"plan": ("protocol", "writer"), "search": ("search", "writer"), "screen_title_abstract": ("screen", "writer"),
@@ -46,13 +48,13 @@ ROW_CELL = {"plan": ("protocol", "writer"), "search": ("search", "writer"), "scr
             "extract_audit": ("extract", "verifier"), "extract_audit_verify": ("extract", "verifier"),
             "rob_verify": ("rob", "verifier"), "feedback": ("feedback", "writer"), "synthesis_integrate": ("feedback", "writer")}
 ROB_FLAG_RATE = 1.0     # share of risk-of-bias drafts with a reason for a second look (aspirin review, a low-cost model: 40 of 40 had the agent's own doubts)
-FORWARD_RATE = 0.56     # share of records forwarded past title/abstract (v2)
-INCLUDE_RATE = 0.09     # share of records finally included (v2)
+FORWARD_RATE = 0.56     # share of records forwarded past title/abstract (earlier benchmark runs)
+INCLUDE_RATE = 0.09     # share of records finally included (earlier benchmark runs)
 RETRIEVED_RATE = 0.6    # share of forwarded records whose full text can be retrieved (benchmark runs: 25/42, 36/55)
 CONFLICT_RATE = 0.17    # share of full-text decisions the screener's overall answer disagrees with (aspirin review: 91/527)
 SNOWBALL_PER_SEED = 6   # candidates citation chasing adds per included study (64/13 and 115/15 in the benchmark runs)
 N_STATEMENTS = 8        # statements per synthesis (the prompt asks for 5 to 10)
-RECHECK_RATE = 0.15     # share of extractions that raise an eligibility doubt the verifier reads (3/19 in the v2 run)
+RECHECK_RATE = 0.15     # share of extractions that raise an eligibility doubt the verifier reads (3/19 in an earlier benchmark run)
 AUDIT_SCREEN_SUSPECTS = 0.05   # share of audited title/abstract exclusions the audit doubts (benchmark, human in the loop: 1 of 24)
 AUDIT_EXTRACT_SUSPECTS = 1.2   # doubted values per audited study (benchmark, human in the loop: 21 for 17 studies)
 REPAIR_RATE = 0.25      # share of statements the check finds an error in, each repaired once and checked again (aspirin review:
@@ -108,6 +110,9 @@ def sizes(ctx) -> dict:
         from . import meta
         from .stages import extraction, synthesis
         table = len(extraction.table_text(ctx)) // (6 if meta.plan_of(ctx.topic) else 1)
+        n_ext = sum(1 for r in inc if st.get(f"ext:{r}"))
+        if n_ext:     # the table grows with each study taken in: its mean size over the studies still to come
+            table = int(table * (n_ext + len(inc)) / 2 / n_ext)
         out["synthesis_integrate"] = int((table + len(synthesis.statements_json(ctx))) / CHARS_PER_TOKEN) + 1000
     own = own_calls(ctx)
     # what this review's own calls of a kind read, where it has made a few (not the integrate call: its prompt was
@@ -252,7 +257,7 @@ def remaining_calls(ctx, max_records: int | None, until: str = "report") -> dict
                 calls["synthesis_verify"] += n_rep
         elif set(state.considered(st) or []) != set(inc) or n_inc_future:
             n_new = len(set(inc) - set(state.considered(st) or [])) + n_inc_future
-            calls["feedback"] = n_new                 # one integrate call per new study
+            calls["synthesis_integrate"] = n_new      # one integrate call per new study
             calls["synthesis_verify"] = min(N_STATEMENTS, max(1, n_new))
     return dict(calls)
 

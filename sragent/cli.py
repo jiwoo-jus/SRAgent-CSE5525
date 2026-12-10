@@ -9,7 +9,7 @@
   sragent feedback  --config C --text "..." [--target NODE] [--pmid PMID] [--local-edit] [--no-verify] [--accept]
   sragent accept    --config C --id FBxxxx
   sragent reject    --config C --id FBxxxx [--note "..."]
-  sragent eval      --config C [--suite all|screening|grounding|claim1|claim2|judge] [--n-cases N]
+  sragent eval      --config C [--suite all|e2e|screening|review|stagewise|grounding|synthesis|claim1|claim2|judge] [--budget USD] [--n-cases N]
   sragent data      --synergy KEY            (download + resolve a SYNERGY benchmark dataset)
   sragent runs                              (every run file under configs/ with its status)
   sragent accept-config --config C --reason "..."   (continue a started review whose fixed settings were edited)
@@ -212,7 +212,10 @@ def cmd_reject(args):
 def cmd_eval(args):
     """Run an evaluation suite and print its report location and cost."""
     from .eval import run_all
+    budget, args.budget = args.budget, None      # an evaluation's --budget is its own total (eval.budget_usd)
     ctx = _ctx(args)
+    if budget is not None:
+        ctx.cfg.setdefault("eval", {})["budget_usd"] = budget
     R = run_all.run(ctx, args.suite, n_cases=args.n_cases, allow_cache=args.allow_cache, from_run=args.from_run,
                     label=args.label or "", resume=args.resume)
     print(f"evaluation run {R['manifest']['run_id']}: cost ${R['cost']['this_run_usd']}")
@@ -314,7 +317,7 @@ def main(argv=None):
     def common(p):
         """Add the shared review configuration arguments to a command parser."""
         p.add_argument("--config", required=True)
-        p.add_argument("--budget", type=float, default=None, help="override budget.total_usd")
+        p.add_argument("--budget", type=float, default=None, help="override the budget: budget.total_usd for a run, eval.budget_usd for an evaluation")
         p.add_argument("--run-dir", default=None, help="override run_dir")
 
     p = sub.add_parser("run"); common(p)
@@ -377,10 +380,10 @@ def main(argv=None):
     p = sub.add_parser("eval", help="one self-contained evaluation run (eval/runs/<run_id>/)"); common(p)
     p.add_argument("--suite", default="all",
                    help="all, or one or more (comma-separated) of: e2e, screening, review, stagewise, grounding, "
-                        "synthesis, claim1, claim2, judge, claim2_rescore")
+                        "synthesis, claim1, claim2, judge")
     p.add_argument("--n-cases", type=int, default=None, help="cases per Claim-2 category (cost control)")
     p.add_argument("--allow-cache", action="store_true", help="reuse identical earlier model calls (default: fresh calls)")
-    p.add_argument("--from-run", default=None, help="reuse that run's stage-wise review, or the run to re-score (claim2_rescore)")
+    p.add_argument("--from-run", default=None, help="reuse that run's stage-wise review")
     p.add_argument("--label", default=None, help="short label added to the run id")
     p.add_argument("--resume", default=None, help="continue an interrupted evaluation run (same directory and snapshot)")
     p.set_defaults(fn=cmd_eval)

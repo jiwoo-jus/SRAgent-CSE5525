@@ -284,18 +284,19 @@ class App:
                 "pricing": {"input_per_m": m["input_per_m"], "output_per_m": m["output_per_m"]}}
 
     # ------------------------------------------------------------ estimate
-    # rough cost of one evaluation run with fresh calls, by suite (the v2 run); suites that need the stage-wise review
-    # also build it (about $0.35)
-    EVAL_USD = {"all": 4.0, "e2e": 0.0, "screening": 0.0, "stagewise": 0.35, "grounding": 0.7, "synthesis": 0.55,
-                "claim1": 1.6, "claim2": 2.0, "judge": 0.5}
+    # rough cost of one evaluation run with fresh calls, by suite (the v4 agent-only benchmark runs, 13 to 33 gold
+    # includes); suites that need the stage-wise review also build it (about $3)
+    EVAL_USD = {"all": 21.0, "e2e": 0.0, "screening": 0.0, "review": 4.0, "stagewise": 2.8, "grounding": 1.5,
+                "synthesis": 1.1, "claim1": 1.1, "claim2": 10.0, "judge": 0.5}
 
     def eval_estimate(self, opts: dict) -> dict:
         """Before an evaluation run (Settings): a rough cost from earlier runs; evaluations are not operations, so
         run_estimate does not cover them."""
-        usd = self.EVAL_USD.get(opts.get("suite", "all"), 3.5)
+        suites = [s.strip() for s in str(opts.get("suite") or "all").split(",") if s.strip()]
+        usd = round(sum(self.EVAL_USD.get(s, 3.0) for s in suites), 2)
         return {"rows": [], "total_usd": usd, "range_usd": [0, usd * 2], "spent_so_far": round(self.spent(), 4),
-                "note": "Rough estimate with fresh calls, from an earlier evaluation run; suites that need the stage-wise "
-                        "review also build it (about $0.35)."}
+                "note": "Rough estimate with fresh calls, from the v4 benchmark evaluations; suites that need the stage-wise "
+                        "review also build it (about $3)."}
 
     def spent(self) -> float:
         """Review calls plus every evaluation run (each evaluation run keeps its own usage.jsonl)."""

@@ -21,3 +21,5 @@ COMMIT_MESSAGE.txt
 fulltext/
 *.pdf
 temp
+# Coordinator copies of the benchmark documents (exported from the shared docs)
+/docs/benchmark/

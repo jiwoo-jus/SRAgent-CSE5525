@@ -46,7 +46,6 @@ import re
 
 from .. import feedback, prompts
 from ..context import Ctx
-from ..stages import extraction
 from .common import Judge, save, short, wilson
 from .inject import NUM, alter_number, topic_fields
 from .. import selection
@@ -616,60 +615,3 @@ def aggregate(runs: list[dict], primary_only: bool = True) -> dict:
                             "seconds_per_revision": round(sum(r.get("seconds") or 0 for r in rs) / len(rs), 1)}
     agg["pooled_A_to_C"] = pooled
     return agg
-
-
-def rescore(ctx: Ctx, judge: Judge, out_dir, results: dict, src_dir) -> dict:
-    """Re-score finished Claim-2 runs without re-running the agent: recompute contradictions against
-    the R0 baseline (full slice, no truncation) and re-judge every 'new error' with the evidence-aware
-    judge. Uses THAT experiment's own R0 snapshot (claim2_R0_store.json) and revised stores
-    (claim2_runs/<case>_<condition>/store.json) from `src_dir`, never the current review."""
-    from pathlib import Path
-    from ..store import ReviewStore
-    src_dir = Path(src_dir)
-    r0p = Path(results.get("R0_snapshot") or src_dir / "claim2_R0_store.json")
-    if not r0p.exists():
-        r0p = src_dir / "claim2_R0_store.json"
-    if not r0p.exists():
-        raise FileNotFoundError(f"R0 snapshot of the original experiment not found ({r0p}); refusing to re-score "
-                                "against a different review")
-    R0 = ReviewStore.load(r0p)
-    _BASELINE.clear()
-    results["rescored_against"] = str(r0p)
-    cases = {c["id"]: c for c in results["cases"]}
-    for r in results["runs"]:
-        if "error" in r or r["type"][0] not in "ABC":
-            continue
-        sub = f"{r['case']}_{r['condition']}" + (f"_r{r['repeat']}" if results.get("repeats", 1) > 1 else "")
-        p = src_dir / "claim2_runs" / sub / "store.json"
-        if not p.exists():
-            continue
-        R2 = ReviewStore.load(p)
-        case = cases[r["case"]]
-        meta = {"claim": 2, "case": r["case"], "condition": r["condition"], "rescore": True}
-        slice_ids = sorted({n["id"] for n in R2.by_type("synthesis", active_only=True) if case["rid"] in n["data"]["cites"]}
-                           | {k for k in r.get("expected_downstream", []) if k.startswith("syn:")})
-        r["slice"] = slice_ids
-        r["contradictions_truncated_v1"] = r.get("contradictions")
-        r.update(contradictions(ctx, judge, R2, case["rid"], slice_ids, meta))
-        base = _BASELINE.get(r["case"])
-        if base is None:
-            base = contradictions(ctx, judge, R0, case["rid"], slice_ids, {**meta, "condition": "R0_baseline"})
-            _BASELINE[r["case"]] = base
-        r["contradictions_baseline_R0"] = base["contradictions"]
-        r["contradictions_added"] = max(0, r["contradictions"] - base["contradictions"])
-        strict = r.get("new_errors", 0)
-        n_new = 0
-        for item in r.get("downstream", []) + r.get("collateral_changes", []):
-            if item.get("new_error"):
-                n0, n2 = R0.get(item["node"]), R2.get(item["node"])
-                if n0 and n2:
-                    j = judge_unchanged(ctx, judge, item["node"], n0, n2, R2, meta)
-                    item["new_error_strict"] = True
-                    item["new_error"] = bool(j.get("introduced_new_error"))
-                    item["new_error_rationale"] = short(j.get("rationale", ""), 300)
-                n_new += bool(item.get("new_error"))
-        r["new_errors_strict"] = strict
-        r["new_errors"] = n_new
-    results["aggregate"] = aggregate(results["runs"])
-    results["paired"] = paired_analysis(results["runs"])
-    return results

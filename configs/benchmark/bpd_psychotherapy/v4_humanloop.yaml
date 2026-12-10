@@ -1,4 +1,4 @@
-# Benchmark run: bpd_psychotherapy · Sonnet (medium; high for protocol, search, extraction, synthesis), GPT verifier · all records · HUMAN IN THE LOOP. Evaluation condition 2
+# Benchmark run: bpd_psychotherapy · Sonnet (medium; high for protocol, search, extraction, synthesis, feedback), GPT verifier · all records · HUMAN IN THE LOOP. Evaluation condition 2
 # of 2 (GUIDE 10.0); same models and checks as v4_agentonly.yaml. Its search runs the agent's
 # query (no confirmation), and it gets the same PDFs as the agent-only run, in one exchange before full-text screening (GUIDE 10.0). A team member works it in the web interface
 # (sragent ui --config configs/benchmark/bpd_psychotherapy/v4_humanloop.yaml); evaluate it once the review is done:

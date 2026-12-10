@@ -231,7 +231,7 @@ def stage_page(ctx, key: str, job: dict | None = None, jobs: list[dict] | None =
     tb = []
     run = RUN_OP.get(key)
     tb.append({"key": "run", "label": f"Run pending ({len(mine)})" if mine else "Run", "op": run, "args": {},
-               "enabled": bool(run) and not running, "reason": "" if run else "runs as part of the screening stages",
+               "enabled": bool(run) and not running, "reason": "" if run else "runs as part of a later stage's Run (Data extraction)",
                "count": len(mine), "preview": False})
     tb.append({"key": "rerun_all", "label": "Re-run all (fresh)", "op": f"{key}.rerun_all" if key in CLEARABLE else None, "args": {},
                "enabled": key in CLEARABLE and spec.started(st) and not running, "reason": NOT_CLEARABLE.get(key, "" if spec.started(st) else "not started"),

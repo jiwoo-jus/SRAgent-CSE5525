@@ -18,21 +18,22 @@ The work not done yet, in the order planned (2026-12-06). How the pipeline works
 
 ## 2. Evaluation on the current code (paid)
 
-- Run the v4 pairs (agent-only and human-in-the-loop) on the five benchmark topics and `sragent eval --suite all` on
-  each at development sizes (about $110–170 for all five topics, both conditions), then at
-  paper sizes: more Claim 1 sets and repeats, more Claim 2 cases per type, a final seed apart from the development
-  one.
-- Evaluate the human-in-the-loop condition as well as agent-only.
-- Have a person fill in the judge audit sheet.
-- Add a scope check for statements that drop a population or regimen qualifier (overgeneralisation was found in
-  neither Claim 1 condition).
-- Then replace GUIDE section 11 and `docs/RESULTS.md` with the new results. The earlier code's run files are removed
-  and their run folders archived outside the repository (2026-12-07).
+- Finish v4 at development sizes: agent-only on all five topics (`--suite all`; done for selenium_rodents,
+  biosimilar_retransition and emicizumab_pk) and human-in-the-loop on biosimilar_retransition (done) and
+  selenium_rodents (`--suite e2e,screening,review`). A review costs $3–11 and an agent-only evaluation $18–26.
+- Import the two audit sheets (one labeller each, the topic's owner) and the four reading-study answer sheets
+  (emicizumab_pk sets A and B, crossed between the two members, 30 minutes per session).
+- Then run at paper sizes: more Claim 1 sets and repeats, more Claim 2 cases per type, a final seed apart from the
+  development one.
+- Add the `review` suite's measures (the review's own outputs judged against the papers) as columns of the results
+  log, so the two conditions compare there.
+- Add a scope check for statements that drop a population or regimen qualifier.
+- Then write GUIDE section 11 from the logged v4 runs.
 
-## 3. Providers not yet run on their services (cents)
+## 3. Provider batches not yet run on their services (cents)
 
-One screening batch of a few records and one live call with a reply shape on each of the openai and gemini providers
-(`pipeline.batch_stages`; gemini needs `pip install google-genai`).
+One screening batch of a few records on each of the openai and gemini providers (`pipeline.batch_stages`; gemini
+needs `pip install google-genai`). Their single calls already run live in the v4 runs (the verifier and the judges).
 
 ## 4. Results shown only in figures
 

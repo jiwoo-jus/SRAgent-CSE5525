@@ -1,6 +1,6 @@
 # The SRAgent pipeline
 
-How a review runs, stage by stage, as the code does it today (checked against the code on 2026-12-06). For setup,
+How a review runs, stage by stage, as the code does it today (checked against the code on 2026-12-10). For setup,
 the web interface and the commands, see [GUIDE.md](../GUIDE.md); for every setting with its default, see
 [configs/README.md](../configs/README.md). This document says what each stage reads, how it decides, what it writes,
 where a person comes in, and what brings its outputs up to date when something upstream changes.
@@ -121,7 +121,8 @@ date; `graph.stale_reasons` says why.
 
 **Pinned.** A node a person decided, confirmed or edited (`human_decision`, `human_confirmed`, `edited`) is never
 overwritten by the agent. An update reads it again where that helps (the fresh assessments are shown beside the
-person's decision) and keeps the decision.
+person's decision) and keeps the decision. A decision kept on a full-text decision that was withdrawn (retired) is
+not applied again: the agent's new full-text decision stands.
 
 **Two kinds of notice.** A *flag* is stored on a node and records an event: a self-check's verdict, an eligibility
 doubt, a stage audit's finding, feedback the agent disputed, a statement whose group is no longer pooled. A
@@ -275,6 +276,14 @@ deterministic filter (the title or abstract names an intervention concept or a s
 whole route above: rules, title/abstract, full text. A record found this way carries `found_via`.
 `citation_chasing_rounds` repeats it on what it found. With `citation_chasing_adds_records` off (the benchmark runs, whose record set is fixed) nothing new is
 added: only the records already in the review are marked, with no model calls and no full texts to retrieve.
+The stage has no Run of its own in the web interface: it runs as part of a later stage's Run (Data extraction, say).
+
+Two settings, both on by default, decide what it does:
+
+| Setting | Default | The v4 benchmark run files | A real review |
+|---|---|---|---|
+| `pipeline.citation_chasing` (look up references and citing papers at all) | on | on (not written) | on, unless its run file turns it off |
+| `pipeline.citation_chasing_adds_records` (add the new papers it finds) | on | **off**: a paper outside the fixed record set has no gold label, so only records already in the set are marked, and the end-to-end evaluation counts them as found by citation chasing | on: new papers are screened like any record |
 
 ### 3.7 Data extraction (`stages/extraction.py`, `rows.py`, `figures.py`, `terms.py`)
 
@@ -511,7 +520,8 @@ whether to propose updates to them or to mark them current.
   whose model cannot batch says so in the log.
 - **Estimates:** every model job shows its estimate first (`/api/run_estimate`, `estimate.py`). Each stage is priced
   with its own model and the long-context price where a prompt exceeds it. Sizes come from this review's own calls
-  (three calls of a kind) or from defaults. The answer is "no model calls are expected" when nothing is left to do.
+  (three calls of a kind) or from defaults. Taking a new study into an existing synthesis is its own row
+  (`synthesis_integrate`, priced with the feedback writer), sized from the extraction table and the statements. The answer is "no model calls are expected" when nothing is left to do.
 - **Cache:** every model and web answer is cached on disk (`.cache/`), keyed by the whole prompt, so asking again costs
   nothing and a changed prompt is never answered from the cache.
 
@@ -543,9 +553,9 @@ fixed. Every call is booked to its stage and role in `usage.jsonl`, with its pro
 | rob | `ROB` | `ROB_VERIFY` |
 | synthesis | `SYNTH`, `SYNTH_POOLED`, `SYNTH_UNPOOLED`, `SYNTH_REPAIR` | `SYNTH_VERIFY` |
 | feedback | `DECOMPOSE`, `LOCATE`, `FEEDBACK_APPLY`, `IMPACT`, `REVISE_DEPENDENT`, `SYNTH_INTEGRATE`, `REPAIR`, `CONSISTENCY` | `FEEDBACK_VERIFY`, `SOURCE_CHECK`, `SYNTH_VERIFY` |
-| evaluation only | `INJECT_*` | `JUDGE_*`, `FIELD_JUDGE` (judges), `REVIEWER_TASK` (simulated reviewer) |
+| evaluation only | `INJECT_*` | `JUDGE_*`, `FIELD_JUDGE`, `SOURCE_CHECK_STUDY` (judges), `REVIEWER_TASK` (simulated reviewer) |
 
-Every prompt is a named, versioned template in `prompts.py` (41). A template declares its inputs, and
+Every prompt is a named, versioned template in `prompts.py` (45). A template declares its inputs, and
 `tests/golden/prompts.json` holds a fingerprint of each version, so a changed text needs a new version.
 
 ### 5.2 What each model sees

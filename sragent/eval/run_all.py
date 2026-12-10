@@ -20,7 +20,6 @@ Suites
   claim2       dependency-aware vs local-edit revision (R0 recovery and source correctness, separately)
   judge        judge validation: known-answer controls, second judge, human audit sheet (prepared only)
   all          all of the above in this order; or a comma-separated list, e.g. e2e,screening,review
-  claim2_rescore  re-score a previous run's Claim 2 against THAT run's R0 (needs --from-run)
 
 After a run, people's work is added to it: `sragent eval-audit` (one filled audit sheet per person, compared with
 the judges and with each other) and `sragent eval-reading` (the reading study's answer sheets, scored like the
@@ -159,9 +158,9 @@ def _resume(ctx: Ctx, out: Path) -> dict:
 def _suites(suite: str) -> list[str]:
     """The suites a run asks for: all, or a comma-separated list; an unknown name is refused before anything runs."""
     asked = SUITES if suite == "all" else [x.strip() for x in suite.split(",") if x.strip()]
-    unknown = [x for x in asked if x not in SUITES + ["claim2_rescore"]]
+    unknown = [x for x in asked if x not in SUITES]
     if unknown or not asked:
-        raise ValueError(f"unknown suite {unknown}; choose from all, {', '.join(SUITES)}, claim2_rescore (comma-separated)")
+        raise ValueError(f"unknown suite {unknown}; choose from all, {', '.join(SUITES)} (comma-separated)")
     return asked
 
 
@@ -267,13 +266,6 @@ def run(ctx: Ctx, suite: str = "all", n_cases: int | None = None, allow_cache: b
                 R["results"]["claim2"] = claim2.run(sctx, judge, out, n_per_type=n_cases or ecfg.get("claim2_cases_per_type", 1),
                                                     labels=labels, repeats=ecfg.get("claim2_repeats", 1), resume=prev)
                 R["results"]["claim2"]["input"] = "R0 = gold-input review (stage-wise), before any error was planted"
-            elif s == "claim2_rescore":
-                if not from_run:
-                    raise ValueError("claim2_rescore needs --from-run <run_id> (the experiment to re-score)")
-                src = root / from_run
-                prev = json.loads((src / "results.json").read_text())["results"]["claim2"]
-                R["results"]["claim2"] = claim2.rescore(ectx, judge, out, prev, src)
-                R["results"]["claim2"]["rescored_from_run"] = from_run
             elif s == "judge":
                 planted = []
                 for st_ in (R["results"].get("claim1") or {}).get("sets", []):
@@ -611,7 +603,7 @@ def render(R: dict) -> str:
     if c2 and c2.get("aggregate"):
         d = c2.get("design", {})
         L += ["## Claim 2: dependency-aware vs local-edit revision", "",
-              f"Input: {c2.get('input', '')}. R0 snapshot: `{c2.get('R0_snapshot') or c2.get('rescored_against')}`.",
+              f"Input: {c2.get('input', '')}. R0 snapshot: `{c2.get('R0_snapshot')}`.",
               f"Design: {d.get('unique_cases')} unique cases on {d.get('unique_papers')} papers {d.get('cases_by_type')}, "
               f"{d.get('repeats')} run(s) per case and condition, same R1 for both conditions. "
               f"Primary cases (R0 agrees with gold / source): {d.get('primary_cases')}.", ""]

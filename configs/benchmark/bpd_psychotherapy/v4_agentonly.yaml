@@ -1,4 +1,4 @@
-# Benchmark run: bpd_psychotherapy · Sonnet (medium; high for protocol, search, extraction, synthesis), GPT verifier · all records · AGENT ONLY. Evaluation condition 1 of 2
+# Benchmark run: bpd_psychotherapy · Sonnet (medium; high for protocol, search, extraction, synthesis, feedback), GPT verifier · all records · AGENT ONLY. Evaluation condition 1 of 2
 # (GUIDE 10.0); v4_humanloop.yaml is condition 2 and differs only in the people settings. Development sizes.
 # PDFs: both conditions stop after the full-text retrieval (sragent run --until retrieve), people add the PDFs they
 # can get, and both runs get the same files (the union) before full-text screening (GUIDE 10.0). Citation chasing

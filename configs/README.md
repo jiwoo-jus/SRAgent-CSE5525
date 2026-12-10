@@ -25,7 +25,7 @@ configs/
 | `sragent eval` | yes: scores the run against the known answer | refused (nothing to score against) |
 | `pipeline.max_records` (sample) | allowed: the known answers are always kept | refused (it would drop studies at random) |
 | Records | `records.source: synergy` | `pubmed` or `file` |
-| Run file names | `<models>_<characteristic>.yaml` (several variants per topic) | `run.yaml` (one is usual; name a second one freely) |
+| Run file names | `<version>_<people>.yaml` (e.g. `v4_agentonly`) | `run.yaml` (one is usual; name a second one freely) |
 
 Evaluation is not a separate kind of run: `sragent eval` reads a finished benchmark run and writes into its folder (`eval/runs/<id>/`). The `eval:` settings can be added to the run file at any time before that.
 
@@ -33,7 +33,7 @@ Evaluation is not a separate kind of run: `sragent eval` reads a finished benchm
 
 | Run file | Models | Records | People |
 |---|---|---|---|
-| `benchmark/<topic>/v4_agentonly.yaml` (five topics) | Sonnet for every writing stage (medium; high for protocol, search, extraction, synthesis, feedback), verifier `gpt-6.1-sol`; judge `gemini-4-neon`, second judge `gpt-6.1-sol`, reviewer `gemini-3.8-flash` | all | agent only (evaluation condition 1). People add PDFs once, before full-text screening; both conditions get the same files, and the ones nobody could get are declared not obtainable. Citation chasing only marks records already in the set (`citation_chasing_adds_records: false`) |
+| `benchmark/<topic>/v4_agentonly.yaml` (five topics) | Sonnet for every writing stage (medium; high for protocol, search, extraction, synthesis, feedback), verifier `gpt-6.1-sol`; judge `gemini-4-neon`, second judge `gpt-6.1-sol`, reviewer `gemini-3.8-flash` | all | agent only (evaluation condition 1). Screening and full-text screening go through the batch API; `budget.total_usd` 40; `eval.budget_usd` 25 per evaluation run. People add PDFs once, before full-text screening; both conditions get the same files, and the ones nobody could get are declared not obtainable. Citation chasing only marks records already in the set (`citation_chasing_adds_records: false`) |
 | `benchmark/<topic>/v4_humanloop.yaml` | the same | all | human in the loop (evaluation condition 2); the search runs the agent's query; otherwise the same as its agent-only pair |
 | `review/_template/run.yaml` | `gemini` provider | all | human in the loop; template |
 
@@ -49,6 +49,10 @@ Other runs are made from these when needed. For another model, change the cells 
 | `gemma-4-31b-it` | gemini | $0.10 / $0.30 (placeholder) |
 | `claude-haiku-5-5` | anthropic | $0.10 / $0.50 up to 100K-token prompts, $0.50 / $2.50 beyond |
 | `claude-sonnet-5-5` | anthropic | $2.00 / $10.00 |
+| `claude-opus-5-5` | anthropic | $4.00 / $20.00 |
+| `gpt-6.1-sol` | openai | $2.00 / $10.00 up to 272K-token prompts, $4.00 / $15.00 beyond |
+| `gpt-6-luna` | openai | $0.10 / $0.50 up to 272K-token prompts, $0.20 / $0.75 beyond |
+| `gpt-6-astra` | openai | $10.00 / $50.00 up to 272K-token prompts, $20.00 / $75.00 beyond |
 
 The catalog holds **facts about each model**: `provider`, `pricing` (`{input_per_m, output_per_m}`, optionally `long_context: {threshold_tokens, input_per_m, output_per_m}`), optionally `base_url` and a `note`. A run file chooses models **by name**, and their provider and price are filled in from here (a catalogued model's provider is a fact: it is taken from the catalog even if a run file writes another), so a price is written in one place only (it drives the budget guard and every cost estimate). Choices (reasoning effort, `max_tokens`, `concurrency`, `api_env`, `fallbacks`) go in the run file, not here. The web interface offers every model in the catalog. To use another model, add it here. Removing a model that a run file still uses is refused by the editor. Local vLLM models need no entry.
 
@@ -69,10 +73,10 @@ The rule: a cheap model for the high-volume work whose mistakes a later step cat
 | `feedback` | `claude-sonnet-5-5`, medium | revisions and propagation: few calls, high stakes |
 | `default.verifier` | `gpt-6.1-sol`, medium | every second reading: a third family, independent of the writer (`anthropic`) and the judge (`gemini`) |
 | `eval.models.judge` | `gemini-4-neon`, medium | evaluation; another family than the writer |
-| `eval.models.judge2` | `gpt-6.1-sol`, low | second judge of a third family, so judge agreement bounds family bias |
+| `eval.models.judge2` | `gpt-6.1-sol`, medium | second judge of a third family, so judge agreement bounds family bias |
 | `eval.models.reviewer` | `gemini-3.8-flash`, low | Claim 1's simulated reviewer; keep it fixed across the runs you compare |
 
-Costs (benchmark sizes: about 300 records, 130 full texts, 26 included): a review runs for about $2, of which extraction with the stronger model is about $1. The low-cost model everywhere was $1.36; the stronger model everywhere would be about $12. A finished review's own call sizes then replace these guesses in every estimate.
+Costs: with Sonnet writing every stage (the v4 run files), the benchmark reviews cost $2.85 (emicizumab_pk, 17 included), $9.00 (selenium_rodents, 73) and $10.53 (biosimilar_retransition, 45); a v4 evaluation with `--suite all` costs $18–26. A finished review's own call sizes replace the defaults in every estimate.
 
 ## How to write a config
 
@@ -82,7 +86,7 @@ Costs (benchmark sizes: about 300 records, 130 full texts, 26 included): a revie
 2. **Layering.** `include:` files are loaded first, in order; keys in the including file override them. Nested sections merge key by key, so a run file writes only what it changes. Anything not written takes its default from the one list of settings, `sragent/settings.py` (tables under Keys below).
 3. **Models inherit.** The model of a stage and role is `llm_defaults`, then `models.default.<role>`, then `models.<stage>.<role>`; write in a cell only what differs (a model name alone, or `{model, reasoning_effort, ...}`). A verifier with no cell of its own is `models.default.writer`. The evaluation roles are `eval.models.<role>` over `models.default.writer`. The provider and price of a cell's model come from the catalog, unless the cell writes its own.
 4. **Paths.** `include`, `api_env`, `local.endpoints_file` and `models_file` are relative to the file they are written in. `cache_dir`, `pipeline.fulltext_dir` and the topic's `records.data_dir`, `records.file` and `protocol_file` are relative to the project root (run `sragent` from there). `run_dir` is derived from the run file's path; write it only to override that.
-5. **Naming.** One folder per topic. Benchmark run files are `<version or models>_<people>.yaml` (e.g. `v4_agentonly`, `v4_humanloop`, `local_agentonly`); a review's run file is `run.yaml`.
+5. **Naming.** One folder per topic. Benchmark run files are `<version or models>_<people>.yaml` (e.g. `v4_agentonly`, `v4_humanloop`, or a copy named `local_agentonly` for your own servers); a review's run file is `run.yaml`.
 6. **Settings that define a review are fixed once it has started.** The topic (question, eligibility, screening rules, records, extraction fields, risk-of-bias tool and domains) and `pipeline.human_mode`, `max_records`, `screen_sample_seed` and `fulltext_unclear` are recorded, and so are each stage's model cells (writer and verifier, model and effort) once that stage has started, in the run's `store.json` when it first saves. If any of them is edited afterwards, by the web interface, a text editor or a changed include, the run stops before any LLM call and shows what changed. Then: set them back; make a new run file for the new design (its own `runs/` folder); or accept the change on purpose with `sragent accept-config --config <run file> --reason "..."` (or Accept in the web interface). An accepted change is written to `provenance.jsonl` and shown in the report (Appendix D) and in every evaluation of the run. Budget, contact email, the models of stages not yet started, the `feedback` cells, `feedback.*` and `eval.*` (with `eval.models`) can change at any time. A run folder made by an older version of SRAgent is not read; run the review again in a new run folder.
 7. **No keys in configs.** API keys live in `api_env.yaml` (project root, git-ignored) or environment variables.
 
@@ -117,8 +121,8 @@ pipeline:
   human_mode: human_in_the_loop        # or agent_only
   max_records: 60                      # benchmark only; omit for all records
 eval:                                  # benchmark only, for `sragent eval`
-  models: {judge: {model: claude-sonnet-5-5, reasoning_effort: medium}, judge2: gemma-4-31b-it}
-  budget_usd: 8.0
+  models: {judge: {model: gemini-4-neon, reasoning_effort: medium}, judge2: {model: gpt-6.1-sol, reasoning_effort: medium}, reviewer: {model: gemini-3.8-flash, reasoning_effort: low}}
+  budget_usd: 25.0
 ```
 
 **Your own vLLM servers** (free): `models: {default: {writer: {provider: local, model: auto}}}` and `llm_defaults: {concurrency: 32}`. The servers and the roles (`writer`, `verifier`, `judge`, ...) each may serve are listed in `local_endpoints.yaml` in the project root; `sragent local-endpoints` edits that list (GUIDE section 4). Pool settings go under `local:` (below) only when they differ from the defaults.
@@ -134,7 +138,7 @@ See `review/_template/topic.yaml` (a real review) and `benchmark/emicizumab_pk/t
 | Key | Meaning |
 |---|---|
 | `include` | files loaded first (the folder's topic.yaml) |
-| `budget` (required) | what `run_dir` may spend, in USD: `total_usd`, one hard ceiling, and `stages`, a limit for every stage that calls a model (`protocol`, `search`, `screen`, `eligibility`, `snowball`, `extract`, `rob`, `synthesis`, `feedback`), each a number or `unlimited`. A missing stage is an error (`retrieve` and `report` make no model calls). A call runs only when the total and its stage both have room; a job that reaches a limit stops cleanly and keeps what it finished, and run again after the limit is raised it continues (the web interface: **Raise and resume**). Spending is cumulative (usage.jsonl); the section can change at any time (Settings → Budget). Evaluations have their own `eval.budget_usd` |
+| `budget` (required) | what `run_dir` may spend, in USD: `total_usd`, one hard ceiling, and `stages`, a limit for every stage that calls a model (`protocol`, `search`, `screen`, `eligibility`, `snowball`, `extract`, `rob`, `synthesis`, `feedback`), each a number or `unlimited`. A missing stage is an error (`retrieve` and `report` make no model calls). A call runs only when the total and its stage both have room; a job that reaches a limit stops cleanly and keeps what it finished, and run again after the limit is raised it continues (the web interface: **Raise and resume**). Spending is cumulative (usage.jsonl); the section can change at any time (Settings → Budget). Evaluations have their own `eval.budget_usd` (`sragent eval --budget X` sets it for one run) |
 | `models`, `eval.models` | the model of each stage and role, and of each evaluation role (below) |
 
 **`models` (run file)**: the model of each stage and role. `models.default.writer` (required; `gpt-6.1-sol` unless written) is the model of every stage and role not written otherwise; `models.default.verifier` is the model of every second reading (unset: `models.default.writer`). `models.<stage>.writer` and `models.<stage>.verifier` override them for one stage. Stages: `protocol`, `search`, `screen` (title/abstract), `eligibility` (full-text screening; its verifier also settles the eligibility doubts raised at extraction), `snowball` (citation chasing, which screens the papers it finds), `extract` (its verifier reads the values a stage audit doubts), `rob`, `synthesis` (writing, and the verifier's check of each statement), and `feedback` (your feedback: locating, checking and the revisions it starts). Only `screen`, `eligibility`, `extract`, `rob`, `synthesis` and `feedback` have a verifier; the screening verifier also makes the screening audit and the extraction verifier the extraction audit (`pipeline.stage_audits`). Full-text retrieval (`retrieve`) and the report make no model calls. A cell is a model name or a mapping:

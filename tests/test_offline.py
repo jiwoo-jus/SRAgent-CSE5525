@@ -221,9 +221,6 @@ def test_eval_suites_offline(tmp_path):
     import pytest as _pytest
     with _pytest.raises(ValueError, match="unknown suite"):
         run_all.run(ctx, suite="e2e,nonsense")
-    # re-scoring uses the original experiment's R0, in a new run
-    R2 = run_all.run(ctx, suite="claim2_rescore", from_run=R["manifest"]["run_id"])
-    assert R2["results"]["claim2"]["rescored_against"].endswith("claim2_R0_store.json")
     # agent-only: human judgments are refused, PDF supply is allowed and logged separately
     from sragent import provenance, todos
     r = todos.apply(ctx, {"todo_id": "protocol", "option": "approve"})
@@ -1239,7 +1236,7 @@ def test_estimate_counts_rules_snowball_parts_and_updates(tmp_path):
     from sragent import state
     state.set_considered(st, ["1001"])                            # pretend two included studies were added since
     c3 = remaining_calls(ctx, None, "report")
-    assert c3.get("synthesis", 0) == 0 and c3["feedback"] == 2 and c3["synthesis_verify"] == 2
+    assert c3.get("synthesis", 0) == 0 and c3["synthesis_integrate"] == 2 and c3["synthesis_verify"] == 2
 
 
 # ---------------------------------------------------------------- the graph as an explicit model (refactor step 1)
