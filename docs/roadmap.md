@@ -22,14 +22,13 @@ The work not done yet, in the order planned (2026-12-06). How the pipeline works
   biosimilar_retransition and emicizumab_pk) and human-in-the-loop on biosimilar_retransition and
   selenium_rodents (`--suite e2e,screening,review`; both done). bpd_psychotherapy and mas_still_therapy wait for
   their PDFs. A review costs $3–11 and an agent-only evaluation $18–26.
-- Import the two audit sheets (one labeller each, the topic's owner) and the four reading-study answer sheets
-  (emicizumab_pk sets A and B, crossed between the two members, 30 minutes per session).
 - Then run at paper sizes: more Claim 1 sets and repeats, more Claim 2 cases per type, a final seed apart from the
   development one.
 - Add the `review` suite's measures (the review's own outputs judged against the papers) as columns of the results
   log, so the two conditions compare there.
 - Add a scope check for statements that drop a population or regimen qualifier.
-- Then write GUIDE section 11 from the logged v4 runs.
+- GUIDE section 11 holds the v4 results at development sizes (2026-12-11); bpd_psychotherapy and mas_still_therapy
+  are still to run.
 
 ## 3. Provider batches not yet run on their services (cents)
 

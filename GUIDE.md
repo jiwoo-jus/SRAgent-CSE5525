@@ -23,7 +23,7 @@ Contents
 8. Inputs and outputs
 9. Validation elements inside the agent
 10. Evaluation design (hypotheses, Claim 1, Claim 2, judge validation)
-11. Results (v4, under way)
+11. Results (v4, development sizes)
 12. Cost control
 13. Limitations and next steps
 14. Troubleshooting
@@ -633,7 +633,80 @@ The v4 run files use development sizes (`claim1_sets: 3`, `claim1_repeats: 1`, `
 
 ## 11. Results
 
-The v4 runs (section 10.0) are under way. Each complete evaluation run is logged in docs/RESULTS.md; both conditions of the two paired topics are evaluated, and their discussion goes here once the audit sheets and the reading-study answers are in.
+v4 at development sizes, 2026-12-09 to 2026-12-11. Three topics were run agent-only (selenium_rodents, biosimilar_retransition, emicizumab_pk), and the two paired topics also with a person in the loop (Kirtan Prabhu: biosimilar_retransition; Wonyoung Kim: selenium_rodents). bpd_psychotherapy and mas_still_therapy stopped before full-text screening, waiting for their PDFs. Every number here is from the evaluation runs logged in docs/RESULTS.md; the pooled Claim 1 figures are computed from those runs' `results.json` (per planted error, report-only against evidence-linked). Sizes are development sizes (9 to 15 planted errors and 4 to 6 revision cases per topic), so intervals are wide.
+
+### 11.1 Selection (end to end)
+
+| Run | Gold includes | Search recall | End-to-end recall | Precision (studies included) |
+|---|---|---|---|---|
+| selenium_rodents, agent-only | 13 | 13/13 | 0.923 (12) | 0.164 (73) |
+| selenium_rodents, human in the loop | 13 | 13/13 | 1.000 (13) | 0.213 (61) |
+| biosimilar_retransition, agent-only | 33 | 30/33 | 0.909 (30) | 0.667 (45) |
+| biosimilar_retransition, human in the loop | 33 | 30/33 | 0.879 (29) | 0.674 (46) |
+| emicizumab_pk, agent-only | 15 | 12/15 | 0.933 (14) | 0.824 (17) |
+
+Every run included at least 88% of the gold studies. In emicizumab_pk citation chasing found 2 gold studies the search missed, although it only marks records already in the set. Where the full text was available, the full-text decision missed no gold study in three of the five runs and one in each of the other two (selenium_rodents and emicizumab_pk, agent-only).
+
+### 11.2 The review's own outputs
+
+| Run | Extracted values supported by the paper | Risk-of-bias evidence located | Synthesis statements supported |
+|---|---|---|---|
+| selenium_rodents, agent-only | 97.4% of 466 | 100% | 10/10 |
+| selenium_rodents, human in the loop | 97.3% of 407 | 100% | 10/10 |
+| biosimilar_retransition, agent-only | 94.6% of 352 | 100% | 10/10 |
+| biosimilar_retransition, human in the loop | 93.1% of 361 | 100% | 12/12 |
+| emicizumab_pk, agent-only | 93.5% of 168 | 100% | 10/10 |
+
+### 11.3 Agent-only against human in the loop
+
+The two conditions differ by one gold study in each paired topic. In biosimilar_retransition both runs included the same gold studies; one of them (PMID 33570142) counts as found only in the agent-only run, where citation chasing marked it. In selenium_rodents the human-in-the-loop run included all 13 gold studies and 12 fewer non-gold ones; the extra gold study was included by the agent's own full-text reading under that run's protocol, which the agent drafts in each run and the person refined (three exclusion criteria), not by a person's eligibility decision. The people edited no extracted value. Wonyoung confirmed all 61 risk-of-bias assessments, asked for one synthesis fix and rejected five proposed re-assessments with reasons; most of Kirtan's eligibility decisions were made while the full-text screening job had stopped and were later set to the agent's and verifier's readings on his stated agreement (section 11.7).
+
+### 11.4 Claim 1: evidence links and error finding
+
+Simulated reviewer, no time limit, the same planted errors in both versions:
+
+| Topic | Planted errors | Detected, report only | Detected, evidence-linked | Repaired, report only | Repaired, evidence-linked |
+|---|---|---|---|---|---|
+| selenium_rodents | 9 | 0.44 | 0.44 | 0.22 | 0.33 |
+| biosimilar_retransition | 10 | 0.40 | 0.70 | 0.40 | 0.50 |
+| emicizumab_pk | 15 | 0.33 | 0.53 | 0.13 | 0.33 |
+| Pooled | 34 | 0.38 | 0.56 | 0.24 | 0.38 |
+
+Pooled, detection rose by 0.18 (95% bootstrap CI 0.00 to 0.35; 9 errors found only with evidence links, 3 only without; sign test p = 0.15) and repair by 0.15 (CI 0.00 to 0.29; 6 against 1; p = 0.13). The gain is in eligibility errors (0.29 to 1.00) and risk-of-bias errors (0.17 to 0.50); extraction and synthesis errors did not improve.
+
+People (emicizumab_pk sets A and B, crossed, 30 minutes per session): the two readers found 1 of 20 planted errors (an eligibility error, report-only version). Of their 8 flags, 1 was that planted error, 4 were real errors the agent itself had made in synthesis statements (judged against the papers), and 3 were false alarms. Both read the report-only version first, so the evidence-linked session was always the second reading of the same review; the human sessions are reported descriptively.
+
+### 11.5 Claim 2: dependency-aware revision
+
+| Topic | Cases | Downstream completion, local edit | Downstream completion, dependency-aware | New errors, local / dependency-aware | USD per revision, local / dependency-aware |
+|---|---|---|---|---|---|
+| selenium_rodents | 6 | 0.22 | 0.99 | 0 / 5 | 0.20 / 0.51 |
+| biosimilar_retransition | 5 / 4 | 0.34 | 0.75 | 0 / 4 | 0.27 / 0.49 |
+| emicizumab_pk | 5 | 0.16 | 0.99 | 0 / 3 | 0.24 / 0.97 |
+
+Both conditions restored the corrected value in every case, and no unsupported feedback was accepted. Revising what a correction reaches carried it to 75 to 99% of the dependent outputs, at the price of new errors and two to four times the cost per revision.
+
+### 11.6 Judge validation
+
+| Topic | Known-answer controls | Second judge, agreement (kappa), n = 40 | Human audit (15 items, disagreements first) |
+|---|---|---|---|
+| selenium_rodents | 16/16 | 0.875 (0.825) | Wonyoung: 10/15 with judge 1, 11/15 with judge 2 |
+| biosimilar_retransition | 14/14 | 0.900 (0.861) | Kirtan: 10/15 with each judge |
+| emicizumab_pk | 22/22 | 0.900 (0.868) | not done (both members read it in the reading study) |
+
+The audit sheets put the items where the two judges disagreed first, so agreement with a person there is lower than over all judgments.
+
+### 11.7 Deviations to report
+
+* Two members instead of five: two paired topics, one labeller per audit sheet, two readers on one topic.
+* biosimilar_retransition, human in the loop: the older citation chasing added 231 papers from outside the benchmark set (two included; they have no gold label and are left out of precision); 37 eligibility decisions and 3 synthesis answers were set by the coordinator on the member's stated agreement, each with a note.
+* selenium_rodents, human in the loop: the older citation chasing added 918 papers; all were removed before the review went on.
+* The reading-study order was not crossed as planned (both readers read report-only first).
+* The papers not obtained differ by a few records between the two conditions of selenium_rodents, none of them gold studies.
+
+### 11.8 Cost
+
+About $143 in all: reviews $3 to $11 agent-only and $18 to $28 with a person (the selenium figure includes $8 spent screening the papers the older citation chasing added), agent-only evaluations $18 to $26 (about half of it Claim 2), human-in-the-loop evaluations about $5, and scoring the people's sheets cents.
 
 ---
 
