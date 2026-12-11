@@ -635,6 +635,20 @@ The v4 run files use development sizes (`claim1_sets: 3`, `claim1_repeats: 1`, `
 
 v4 at development sizes, 2026-12-09 to 2026-12-11. Three topics were run agent-only (selenium_rodents, biosimilar_retransition, emicizumab_pk), and the two paired topics also with a person in the loop (Kirtan Prabhu: biosimilar_retransition; Wonyoung Kim: selenium_rodents). bpd_psychotherapy and mas_still_therapy stopped before full-text screening, waiting for their PDFs. Every number here is from the evaluation runs logged in docs/RESULTS.md; the pooled Claim 1 figures are computed from those runs' `results.json` (per planted error, report-only against evidence-linked). Sizes are development sizes (9 to 15 planted errors and 4 to 6 revision cases per topic), so intervals are wide.
 
+### 11.0 Models
+
+The same models in all ten v4 run files (both conditions of every topic), as set in `models:` and `eval.models:` of `configs/benchmark/<topic>/v4_*.yaml`; every call in the v4 `usage.jsonl` files used these and no other. Prices are USD per million tokens (input / output) from `configs/models.yaml`.
+
+| Role | Model | Provider | Reasoning effort | Price | What it does |
+|---|---|---|---|---|---|
+| Writer | `claude-sonnet-5-5` | Anthropic | high for protocol, search, extraction, synthesis and feedback; medium for title/abstract screening, full-text screening, citation chasing and risk of bias | 2.00 / 10.00 | every stage of the review |
+| Verifier | `gpt-6.1-sol` | OpenAI | medium | 2.00 / 10.00 (4.00 / 15.00 above 272K tokens) | second reading of undecided full-text decisions (`verify_screening: pending`) and flagged risk-of-bias drafts (`verify_rob: flagged`), the synthesis check, the check of revisions |
+| Judge | `gemini-4-neon` | Google | medium | 3.00 / 15.00 | scores every evaluation suite |
+| Judge2 | `gpt-6.1-sol` | OpenAI | medium | 2.00 / 10.00 | re-labels 40 of the judge's decisions (inter-judge agreement, 10.5) |
+| Reviewer | `gemini-3.8-flash` | Google | low | 0.75 / 3.75 | the simulated reader of Claim 1 |
+
+Title/abstract and full-text screening went through the batch API (half price). Writer, verifier and judge come from three families, so the judge never scores its own family's output; judge2 is the verifier's model, so it is independent of the writer and the judge but not of the verifier's checks.
+
 ### 11.1 Selection (end to end)
 
 | Run | Gold includes | Search recall | End-to-end recall | Precision (studies included) |
